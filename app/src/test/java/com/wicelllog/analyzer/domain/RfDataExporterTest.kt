@@ -104,4 +104,26 @@ class RfDataExporterTest {
         assertTrue(kml.contains("#sigWeak"))
         assertTrue(kml.contains("#towerPin"))
     }
+
+    @Test
+    fun jsonAndGeoJsonEscapeControlCharsAndGuardNonFiniteCoordinates() {
+        val tricky = listOf(
+            RfSampleEntity(
+                id = 9,
+                timestampMs = 1_750_000_010_000L,
+                wifiSsid = "Tab\tBell\u0007Net",
+                latitude = Double.NaN,
+                longitude = Double.POSITIVE_INFINITY
+            )
+        )
+        val swJson = StringWriter()
+        RfDataExporter.exportJson(tricky, emptyList(), swJson)
+        val json = swJson.toString()
+        assertTrue(json.contains("""Tab\tBell\u0007Net"""))
+        assertTrue(json.contains(""""lat":null,"lon":null"""))
+
+        val swGeo = StringWriter()
+        RfDataExporter.exportGeoJson(tricky, emptyList(), swGeo)
+        assertTrue(swGeo.toString().contains(""""features":[]"""))
+    }
 }

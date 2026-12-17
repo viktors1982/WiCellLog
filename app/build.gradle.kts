@@ -84,6 +84,14 @@ android {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
     }
+
+    // Keep all localized string resources (EN + LV) inside every Play Store split APK
+    // so the in-app language switcher works reliably on AAB installs.
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
 }
 
 ksp {

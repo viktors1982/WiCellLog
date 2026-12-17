@@ -5,11 +5,13 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.service.quicksettings.TileService
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.LifecycleService
@@ -17,7 +19,10 @@ import androidx.lifecycle.lifecycleScope
 import com.wicelllog.analyzer.MainActivity
 import com.wicelllog.analyzer.R
 import com.wicelllog.analyzer.WiCellLogApp
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -30,6 +35,8 @@ class RfMonitorService : LifecycleService() {
 
     private var pollingJob: Job? = null
     private var hudOverlay: FloatingRfHudOverlay? = null
+    private var isRecordingSession: Boolean = false
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     override fun onCreate() {
         super.onCreate()
@@ -44,9 +51,14 @@ class RfMonitorService : LifecycleService() {
 
         when (intent?.action) {
             ACTION_STOP -> {
+                pollingJob?.cancel()
+                pollingJob = null
+                isRecordingSession = false
+                hudOverlay?.hide()
+                repo.setMonitorServiceRunning(false)
                 lifecycleScope.launch {
                     repo.finishActiveSession()
-                    hudOverlay?.hide()
+                    requestTileSync()
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                 }
@@ -56,28 +68,42 @@ class RfMonitorService : LifecycleService() {
                 hudOverlay?.hide()
                 lifecycleScope.launch {
                     repo.settingsRepository.setFloatingHudEnabled(false)
+                    if (!isRecordingSession) {
+                        pollingJob?.cancel()
+                        pollingJob = null
+                        repo.setMonitorServiceRunning(false)
+                        requestTileSync()
+                        stopForeground(STOP_FOREGROUND_REMOVE)
+                        stopSelf()
+                    }
                 }
-                return START_STICKY
+                return if (isRecordingSession) START_STICKY else START_NOT_STICKY
             }
         }
 
         val notification = buildMonitorNotification(getString(R.string.notif_monitor_title), "Initializing RF sensors…")
         startForegroundSafely(notification)
+        repo.setMonitorServiceRunning(true)
 
         val sessionName = intent?.getStringExtra(EXTRA_SESSION_NAME)
-        val recordSession = intent?.getBooleanExtra(EXTRA_RECORD_SESSION, true) ?: true
+        val requestedRecord = intent?.getBooleanExtra(EXTRA_RECORD_SESSION, false) ?: false
+        if (requestedRecord) {
+            isRecordingSession = true
+        }
+        val shouldRecord = isRecordingSession
 
         pollingJob?.cancel()
         pollingJob = lifecycleScope.launch {
-            if (recordSession && repo.activeSessionId.value == null) {
+            if (shouldRecord && repo.activeSessionId.value == null) {
                 repo.startNewSession(sessionName)
+                requestTileSync()
             }
             repo.locationProvider.startUpdates()
             repo.cellularEngine.startDisplayInfoListener()
 
             while (isActive) {
                 val settings = repo.settingsRepository.current()
-                val alertMsg = runCatching { repo.pollTelemetry(persistToDb = recordSession) }.getOrNull()
+                val alertMsg = runCatching { repo.pollTelemetry(persistToDb = isRecordingSession) }.getOrNull()
 
                 val wifi = repo.wifiConnection.value
                 val cell = repo.servingCell.value
@@ -93,18 +119,28 @@ class RfMonitorService : LifecycleService() {
                 }
                 val summary = "$cellPart • $wifiPart"
 
-                val nm = getSystemService(NotificationManager::class.java)
-                nm.notify(NOTIF_ID_MONITOR, buildMonitorNotification(getString(R.string.notif_monitor_title), summary))
+                if (isActive) {
+                    val nm = getSystemService(NotificationManager::class.java)
+                    nm.notify(NOTIF_ID_MONITOR, buildMonitorNotification(getString(R.string.notif_monitor_title), summary))
 
-                if (settings.floatingHudEnabled && hudOverlay?.canDrawOverlays() == true) {
-                    hudOverlay?.show(settings.floatingHudClickThrough)
-                    hudOverlay?.updateText(summary)
-                } else {
-                    hudOverlay?.hide()
-                }
+                    if (settings.floatingHudEnabled && hudOverlay?.canDrawOverlays() == true) {
+                        hudOverlay?.show(settings.floatingHudClickThrough)
+                        hudOverlay?.updateText(summary)
+                    } else {
+                        hudOverlay?.hide()
+                        // If running purely for HUD and user turned HUD off, stop cleanly
+                        if (!isRecordingSession) {
+                            repo.setMonitorServiceRunning(false)
+                            requestTileSync()
+                            stopForeground(STOP_FOREGROUND_REMOVE)
+                            stopSelf()
+                            break
+                        }
+                    }
 
-                if (alertMsg != null) {
-                    postAlertNotification(alertMsg)
+                    if (alertMsg != null) {
+                        postAlertNotification(alertMsg)
+                    }
                 }
 
                 delay(settings.samplingIntervalSec * 1000L)
@@ -116,23 +152,49 @@ class RfMonitorService : LifecycleService() {
 
     override fun onDestroy() {
         pollingJob?.cancel()
+        pollingJob = null
         hudOverlay?.hide()
         val repo = (application as WiCellLogApp).container.repository
-        repo.locationProvider.stopUpdates()
-        repo.setLoggingState(false, null)
+        repo.setMonitorServiceRunning(false)
+        if (!repo.isAppInForeground.value) {
+            repo.locationProvider.stopUpdates()
+        }
+        if (repo.activeSessionId.value != null) {
+            cleanupScope.launch {
+                repo.finishActiveSession()
+                requestTileSync()
+            }
+        } else {
+            repo.setLoggingState(false, null)
+            requestTileSync()
+        }
         super.onDestroy()
+    }
+
+    private fun requestTileSync() {
+        runCatching {
+            TileService.requestListeningState(this, ComponentName(this, WiCellTileService::class.java))
+        }
     }
 
     private fun startForegroundSafely(notification: Notification) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             val hasLoc = ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
                 PackageManager.PERMISSION_GRANTED
-            val fgsType = if (hasLoc) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            } else {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+            if (hasLoc) {
+                try {
+                    startForeground(
+                        NOTIF_ID_MONITOR,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION or ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                    )
+                    return
+                } catch (_: SecurityException) {
+                    // Android 14+ rejects LOCATION FGS when launched from QS Tile or background without
+                    // ACCESS_BACKGROUND_LOCATION; fall back cleanly to SPECIAL_USE instead of crashing.
+                }
             }
-            startForeground(NOTIF_ID_MONITOR, notification, fgsType)
+            startForeground(NOTIF_ID_MONITOR, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
             startForeground(NOTIF_ID_MONITOR, notification)
         }
@@ -223,8 +285,8 @@ class RfMonitorService : LifecycleService() {
         }
 
         fun stop(context: Context) {
-            val intent = Intent(context, RfMonitorService::class.java).setAction(ACTION_STOP)
-            context.startService(intent)
+            // stopService() is always safe from background (QS Tile / BroadcastReceiver) on Android 8+
+            context.stopService(Intent(context, RfMonitorService::class.java))
         }
     }
 }

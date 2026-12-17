@@ -25,6 +25,9 @@ interface WiCellDao {
     @Query("SELECT * FROM rf_samples ORDER BY timestampMs ASC")
     suspend fun getAllSamples(): List<RfSampleEntity>
 
+    @Query("DELETE FROM rf_samples WHERE sessionId = :sessionId")
+    suspend fun deleteSamplesForSession(sessionId: Long): Int
+
     @Query("DELETE FROM rf_samples WHERE timestampMs < :cutoffMs")
     suspend fun deleteSamplesOlderThan(cutoffMs: Long): Int
 
@@ -64,6 +67,17 @@ interface WiCellDao {
 
     @Query("SELECT * FROM cell_towers ORDER BY updatedAtMs DESC LIMIT :limit")
     fun observeTowers(limit: Int = 250): Flow<List<CellTowerEntity>>
+
+    @Query(
+        "SELECT * FROM cell_towers WHERE latitude BETWEEN :minLat AND :maxLat AND longitude BETWEEN :minLon AND :maxLon LIMIT :limit"
+    )
+    suspend fun findNearbyTowers(
+        minLat: Double,
+        maxLat: Double,
+        minLon: Double,
+        maxLon: Double,
+        limit: Int = 200
+    ): List<CellTowerEntity>
 
     @Query("SELECT * FROM cell_towers")
     suspend fun getAllTowers(): List<CellTowerEntity>

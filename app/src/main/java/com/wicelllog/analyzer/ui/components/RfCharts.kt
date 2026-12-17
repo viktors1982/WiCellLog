@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.wicelllog.analyzer.data.model.PingSample
 import com.wicelllog.analyzer.data.model.SignalGrade
 import com.wicelllog.analyzer.data.model.SignalPoint
@@ -177,10 +178,10 @@ fun WifiSpectrumGraph(
     Canvas(
         modifier = modifier
             .fillMaxWidth()
-            .height(210.dp)
+            .height(215.dp)
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
-            .padding(top = 12.dp, bottom = 24.dp, start = 34.dp, end = 12.dp)
+            .padding(top = 14.dp, bottom = 26.dp, start = 36.dp, end = 12.dp)
     ) {
         val w = size.width
         val h = size.height
@@ -195,6 +196,11 @@ fun WifiSpectrumGraph(
             return h * (1f - norm)
         }
 
+        val axisTextPx = 9.5.sp.toPx()
+        val apTextPx = 9.sp.toPx()
+        val leftLabelX = -32.dp.toPx()
+        val bottomLabelY = h + 16.dp.toPx()
+
         val labelPaint = android.graphics.Paint().apply {
             isAntiAlias = true
             color = android.graphics.Color.argb(
@@ -203,14 +209,14 @@ fun WifiSpectrumGraph(
                 (textColor.green * 255).toInt(),
                 (textColor.blue * 255).toInt()
             )
-            textSize = 24f
+            textSize = axisTextPx
         }
 
         // Horizontal dBm grid lines
         listOf(-30, -50, -70, -90).forEach { dbm ->
             val y = dbmToY(dbm.toFloat())
             drawLine(gridColor, Offset(0f, y), Offset(w, y), strokeWidth = 1f)
-            drawContext.canvas.nativeCanvas.drawText("$dbm", -32f, y + 8f, labelPaint)
+            drawContext.canvas.nativeCanvas.drawText("$dbm", leftLabelX, y + axisTextPx * 0.35f, labelPaint)
         }
 
         // Channel tick marks along X-axis
@@ -223,7 +229,10 @@ fun WifiSpectrumGraph(
             }
             val x = freqToX(f)
             drawLine(gridColor, Offset(x, 0f), Offset(x, h), strokeWidth = 1f)
-            drawContext.canvas.nativeCanvas.drawText("Ch$ch", (x - 18f).coerceAtLeast(0f), h + 20f, labelPaint)
+            val tickText = "Ch$ch"
+            val tickWidth = labelPaint.measureText(tickText)
+            val tickX = (x - tickWidth / 2f).coerceIn(0f, (w - tickWidth).coerceAtLeast(0f))
+            drawContext.canvas.nativeCanvas.drawText(tickText, tickX, bottomLabelY, labelPaint)
         }
 
         // Draw parabolic/trapezoidal RF lobes for each AP
@@ -267,12 +276,13 @@ fun WifiSpectrumGraph(
                     (baseColor.green * 255).toInt(),
                     (baseColor.blue * 255).toInt()
                 )
-                textSize = 23f
+                textSize = apTextPx
                 isFakeBoldText = ap.isConnected
             }
             val label = (ap.ssid.ifBlank { "<Hidden>" }).take(14)
-            val cx = ((leftX + rightX) / 2f - 30f).coerceIn(0f, (w - 90f).coerceAtLeast(0f))
-            drawContext.canvas.nativeCanvas.drawText(label, cx, (peakY - 6f).coerceAtLeast(18f), apPaint)
+            val labelWidth = apPaint.measureText(label)
+            val cx = ((leftX + rightX) / 2f - labelWidth / 2f).coerceIn(0f, (w - labelWidth).coerceAtLeast(0f))
+            drawContext.canvas.nativeCanvas.drawText(label, cx, (peakY - 4.dp.toPx()).coerceAtLeast(apTextPx), apPaint)
         }
     }
 }

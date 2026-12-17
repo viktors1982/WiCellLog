@@ -37,6 +37,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -71,6 +72,7 @@ import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polygon
 import org.osmdroid.views.overlay.Polyline
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @Composable
@@ -85,6 +87,7 @@ fun CellMapScreen(viewModel: MainViewModel) {
     val deviceLoc by viewModel.deviceLocation.collectAsStateWithLifecycle()
     val geoSamples by viewModel.recentGeoSamples.collectAsStateWithLifecycle()
     val cachedTowers by viewModel.cachedTowers.collectAsStateWithLifecycle()
+    val nearbyTowers by viewModel.nearbyTowers.collectAsStateWithLifecycle()
     val totalTowerCount by viewModel.towerCount.collectAsStateWithLifecycle()
 
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -92,11 +95,7 @@ fun CellMapScreen(viewModel: MainViewModel) {
 
     val csvPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.openInputStream(uri)?.let { stream ->
-                    viewModel.importOpenCellIdCsv(stream)
-                }
-            }
+            viewModel.importOpenCellIdCsvUri(context, uri)
         }
     }
 
@@ -125,7 +124,7 @@ fun CellMapScreen(viewModel: MainViewModel) {
                         deviceLoc = deviceLoc,
                         servingCell = cell,
                         servingTower = towerLoc,
-                        cachedTowers = cachedTowers,
+                        cachedTowers = if (nearbyTowers.isNotEmpty()) nearbyTowers else cachedTowers,
                         geoSamples = geoSamples,
                         recenterTrigger = recenterTrigger,
                         modifier = Modifier.fillMaxSize()
@@ -161,7 +160,7 @@ fun CellMapScreen(viewModel: MainViewModel) {
                                 )
                                 if (bearing != null && towerLoc != null) {
                                     val distStr = if (bearing!!.distanceMeters >= 1000.0) {
-                                        "${"%.2f".format(bearing!!.distanceMeters / 1000.0)} km"
+                                        "${"%.2f".format(Locale.US, bearing!!.distanceMeters / 1000.0)} km"
                                     } else {
                                         "${bearing!!.distanceMeters.roundToInt()} m"
                                     }
@@ -387,7 +386,7 @@ fun CellMapScreen(viewModel: MainViewModel) {
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = "${"%.5f".format(t.latitude)}, ${"%.5f".format(t.longitude)} (${t.sampleCount} samples)",
+                                    text = "${"%.5f".format(Locale.US, t.latitude)}, ${"%.5f".format(Locale.US, t.longitude)} (${t.sampleCount} samples)",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = SignalExcellent
                                 )
@@ -398,6 +397,32 @@ fun CellMapScreen(viewModel: MainViewModel) {
             }
         }
     }
+}
+
+private class PersistentMapOverlays(map: MapView) {
+    val trackLines = mutableListOf<Polyline>()
+    val nearbyMarkers = mutableMapOf<String, Marker>()
+    val taCircle = Polygon(map).apply {
+        fillPaint.color = AndroidColor.argb(28, 56, 189, 248)
+        outlinePaint.color = AndroidColor.argb(180, 56, 189, 248)
+        outlinePaint.strokeWidth = 3f
+    }
+    val rangeCircle = Polygon(map).apply {
+        fillPaint.color = AndroidColor.argb(24, 46, 229, 157)
+        outlinePaint.color = AndroidColor.argb(150, 46, 229, 157)
+        outlinePaint.strokeWidth = 2.5f
+    }
+    val linkLine = Polyline(map).apply {
+        outlinePaint.color = AndroidColor.rgb(46, 229, 157)
+        outlinePaint.strokeWidth = 6f
+    }
+    val servingTowerMarker = Marker(map).apply {
+        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+    }
+    val deviceMarker = Marker(map).apply {
+        setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+    }
+    var lastTrackSignature: Int = 0
 }
 
 @Composable
@@ -422,6 +447,9 @@ private fun OsmCellTowerMap(
             controller.setCenter(GeoPoint(56.9496, 24.1052))
         }
     }
+    val holders = remember(mapView) { PersistentMapOverlays(mapView) }
+    var lastHandledRecenter by remember { mutableIntStateOf(0) }
+    var hasAutoCenteredOnGps by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner, mapView) {
         val observer = LifecycleEventObserver { _, event ->
@@ -442,98 +470,112 @@ private fun OsmCellTowerMap(
         factory = { mapView },
         modifier = modifier,
         update = { map ->
-            map.overlays.clear()
-
-            // 1. Draw RF Drive-Test GPS Track Breadcrumbs colored by RSRP
+            // 1. Update RF Drive-Test GPS Track Breadcrumbs only when sample sequence changes
             val orderedGeo = geoSamples.filter { it.latitude != null && it.longitude != null }.reversed()
-            if (orderedGeo.size >= 2) {
-                for (i in 1 until orderedGeo.size) {
-                    val p1 = orderedGeo[i - 1]
-                    val p2 = orderedGeo[i]
-                    val sig = p2.cellRsrpDbm ?: p2.wifiRssiDbm ?: -100
-                    val line = Polyline(map).apply {
-                        setPoints(listOf(GeoPoint(p1.latitude!!, p1.longitude!!), GeoPoint(p2.latitude!!, p2.longitude!!)))
-                        outlinePaint.color = when {
-                            sig >= -85 -> AndroidColor.rgb(46, 229, 157)
-                            sig >= -105 -> AndroidColor.rgb(255, 183, 77)
-                            else -> AndroidColor.rgb(239, 83, 80)
+            val trackSig = orderedGeo.size * 31 + (orderedGeo.lastOrNull()?.id?.hashCode() ?: 0)
+            if (trackSig != holders.lastTrackSignature) {
+                holders.lastTrackSignature = trackSig
+                holders.trackLines.forEach { map.overlays.remove(it) }
+                holders.trackLines.clear()
+                if (orderedGeo.size >= 2) {
+                    for (i in 1 until orderedGeo.size) {
+                        val p1 = orderedGeo[i - 1]
+                        val p2 = orderedGeo[i]
+                        val sig = p2.cellRsrpDbm ?: p2.wifiRssiDbm ?: -100
+                        val line = Polyline(map).apply {
+                            setPoints(listOf(GeoPoint(p1.latitude!!, p1.longitude!!), GeoPoint(p2.latitude!!, p2.longitude!!)))
+                            outlinePaint.color = when {
+                                sig >= -85 -> AndroidColor.rgb(46, 229, 157)
+                                sig >= -105 -> AndroidColor.rgb(255, 183, 77)
+                                else -> AndroidColor.rgb(239, 83, 80)
+                            }
+                            outlinePaint.strokeWidth = 8f
                         }
-                        outlinePaint.strokeWidth = 8f
+                        holders.trackLines += line
+                        map.overlays.add(0, line)
                     }
-                    map.overlays.add(line)
                 }
             }
 
-            // 2. Draw cached nearby towers (capped for smooth rendering)
-            cachedTowers.take(40).forEach { t ->
-                if (servingTower == null || t.towerKey != servingTower.towerKey) {
+            // 2. Diff cached nearby towers in-place so open Marker info windows stay open across 3s polls
+            val visibleNearby = cachedTowers
+                .filter { servingTower == null || it.towerKey != servingTower.towerKey }
+                .take(40)
+            val desiredKeys = visibleNearby.map { it.towerKey }.toSet()
+            val toRemove = holders.nearbyMarkers.keys.filter { it !in desiredKeys }
+            for (k in toRemove) {
+                holders.nearbyMarkers.remove(k)?.let { map.overlays.remove(it) }
+            }
+            for (t in visibleNearby) {
+                val existing = holders.nearbyMarkers[t.towerKey]
+                val geo = GeoPoint(t.latitude, t.longitude)
+                if (existing == null) {
                     val m = Marker(map).apply {
-                        position = GeoPoint(t.latitude, t.longitude)
+                        position = geo
                         title = "${t.radio} Tower CI ${t.cellId}"
                         snippet = "MCC/MNC ${t.mcc}/${t.mnc} • LAC ${t.lacOrTac} (${t.source})"
                         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                         alpha = 0.65f
                     }
+                    holders.nearbyMarkers[t.towerKey] = m
                     map.overlays.add(m)
+                } else if (existing.position.latitude != t.latitude || existing.position.longitude != t.longitude) {
+                    existing.position = geo
                 }
             }
 
             val devGeo = deviceLoc?.let { GeoPoint(it.latitude, it.longitude) }
             val towerGeo = servingTower?.let { GeoPoint(it.latitude, it.longitude) }
 
-            // 3. Draw Timing Advance distance ring around device if TA is available
+            // 3. Timing Advance distance ring around device
             val taMeters = servingCell?.estimatedTaDistanceMeters
             if (devGeo != null && taMeters != null && taMeters in 30.0..25_000.0) {
-                val taCircle = Polygon(map).apply {
-                    points = Polygon.pointsAsCircle(devGeo, taMeters)
-                    fillPaint.color = AndroidColor.argb(28, 56, 189, 248)
-                    outlinePaint.color = AndroidColor.argb(180, 56, 189, 248)
-                    outlinePaint.strokeWidth = 3f
-                }
-                map.overlays.add(taCircle)
+                holders.taCircle.points = Polygon.pointsAsCircle(devGeo, taMeters)
+                if (!map.overlays.contains(holders.taCircle)) map.overlays.add(holders.taCircle)
+            } else {
+                map.overlays.remove(holders.taCircle)
             }
 
-            // 4. Draw Serving Tower coverage radius & pin + Connection Line to device
+            // 4. Serving Tower coverage radius, link line & persistent marker
             if (towerGeo != null) {
                 val tower = servingTower!!
-                val rangeCircle = Polygon(map).apply {
-                    points = Polygon.pointsAsCircle(towerGeo, tower.rangeMeters.toDouble().coerceAtMost(10_000.0))
-                    fillPaint.color = AndroidColor.argb(24, 46, 229, 157)
-                    outlinePaint.color = AndroidColor.argb(150, 46, 229, 157)
-                    outlinePaint.strokeWidth = 2.5f
-                }
-                map.overlays.add(rangeCircle)
+                holders.rangeCircle.points = Polygon.pointsAsCircle(towerGeo, tower.rangeMeters.toDouble().coerceAtMost(10_000.0))
+                if (!map.overlays.contains(holders.rangeCircle)) map.overlays.add(holders.rangeCircle)
 
                 if (devGeo != null) {
-                    val linkLine = Polyline(map).apply {
-                        setPoints(listOf(devGeo, towerGeo))
-                        outlinePaint.color = AndroidColor.rgb(46, 229, 157)
-                        outlinePaint.strokeWidth = 6f
-                    }
-                    map.overlays.add(linkLine)
+                    holders.linkLine.setPoints(listOf(devGeo, towerGeo))
+                    if (!map.overlays.contains(holders.linkLine)) map.overlays.add(holders.linkLine)
+                } else {
+                    map.overlays.remove(holders.linkLine)
                 }
 
-                val towerMarker = Marker(map).apply {
-                    position = towerGeo
-                    title = "Serving Tower • ${servingCell?.generation?.shortLabel ?: tower.radio} ${servingCell?.bandInfo?.bandName ?: ""}"
-                    snippet = "CI ${tower.cellId} • LAC ${tower.lacOrTac} • Source: ${tower.source.label}"
-                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                }
-                map.overlays.add(towerMarker)
+                holders.servingTowerMarker.position = towerGeo
+                holders.servingTowerMarker.title = "Serving Tower • ${servingCell?.generation?.shortLabel ?: tower.radio} ${servingCell?.bandInfo?.bandName ?: ""}"
+                holders.servingTowerMarker.snippet = "CI ${tower.cellId} • LAC ${tower.lacOrTac} • Source: ${tower.source.label}"
+                if (!map.overlays.contains(holders.servingTowerMarker)) map.overlays.add(holders.servingTowerMarker)
+            } else {
+                map.overlays.remove(holders.rangeCircle)
+                map.overlays.remove(holders.linkLine)
+                map.overlays.remove(holders.servingTowerMarker)
             }
 
-            // 5. Device Marker
+            // 5. Device Marker (updated in-place)
             if (devGeo != null) {
-                val devMarker = Marker(map).apply {
-                    position = devGeo
-                    title = "Your Device"
-                    snippet = "Accuracy ±${deviceLoc.accuracyMeters.toInt()} m (${deviceLoc.provider})"
-                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
-                }
-                map.overlays.add(devMarker)
+                holders.deviceMarker.position = devGeo
+                holders.deviceMarker.title = "Your Device"
+                holders.deviceMarker.snippet = "Accuracy ±${deviceLoc.accuracyMeters.toInt()} m (${deviceLoc.provider})"
+                if (!map.overlays.contains(holders.deviceMarker)) map.overlays.add(holders.deviceMarker)
+            } else {
+                map.overlays.remove(holders.deviceMarker)
             }
 
-            if (recenterTrigger > 0 || (devGeo != null && map.mapCenter.latitude == 56.9496)) {
+            // Center ONLY once on initial GPS lock or when Recenter FAB is explicitly tapped
+            val manualRecenter = recenterTrigger > lastHandledRecenter
+            if (manualRecenter) {
+                lastHandledRecenter = recenterTrigger
+                (devGeo ?: towerGeo)?.let { map.controller.animateTo(it) }
+            } else if (!hasAutoCenteredOnGps && (devGeo != null || towerGeo != null)) {
+                hasAutoCenteredOnGps = true
                 (devGeo ?: towerGeo)?.let { map.controller.animateTo(it) }
             }
             map.invalidate()

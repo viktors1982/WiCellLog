@@ -107,4 +107,19 @@ class RfFrequencyDecoderTest {
         assertEquals("Hidden / OS Restricted", OuiVendorLookup.lookupVendor("02:00:00:00:00:00"))
         assertTrue(OuiVendorLookup.isLocallyAdministered("DA:A1:19:00:11:22"))
     }
+
+    @Test
+    fun nrNsaDecodesLteAnchorEarfcnAndNrNciRejectsOverflow() {
+        // 5G NSA LTE anchor EARFCN 1300 -> LTE B3 (1815.0 MHz), NOT bogus 6.5 MHz NR
+        val anchor = RfFrequencyDecoder.decodeCellBand(CellGeneration.NR_5G_NSA, 1300)
+        assertEquals("B3", anchor.bandName)
+        assertEquals(1815.0, anchor.downlinkMhz!!, 0.01)
+
+        // Valid 36-bit NR NCI vs CellInfo.UNAVAILABLE_LONG (Long.MAX_VALUE)
+        val validNr = RfFrequencyDecoder.extractNrGnbAndSector((1000L shl 12) or 7L)
+        assertNotNull(validNr)
+        assertEquals(1000L, validNr!!.first)
+        assertEquals(7, validNr.second)
+        assertNull(RfFrequencyDecoder.extractNrGnbAndSector(Long.MAX_VALUE))
+    }
 }

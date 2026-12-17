@@ -40,6 +40,9 @@ class SubnetCidrCalculatorTest {
         assertNull(SubnetCidrCalculator.calculate("999.168.1.1/24"))
         assertNull(SubnetCidrCalculator.calculate("192.168.1.1/33"))
         assertNull(SubnetCidrCalculator.calculate("not-an-ip/24"))
+        assertNull(SubnetCidrCalculator.calculate("192.168.1.1/24/1"))
+        assertNull(SubnetCidrCalculator.calculate("+192.168.1.1/24"))
+        assertNull(SubnetCidrCalculator.calculate("192.168.1.1/+24"))
         assertNull(SubnetCidrCalculator.prefixFromNetmask("255.0.255.0"))
         assertEquals(22, SubnetCidrCalculator.prefixFromNetmask("255.255.252.0"))
     }

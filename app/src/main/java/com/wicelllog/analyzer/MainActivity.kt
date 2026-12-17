@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         val container = (application as WiCellLogApp).container
+        container.repository.setAppInForeground(true)
         container.locationProvider.startUpdates()
         container.cellularEngine.startDisplayInfoListener()
     }
@@ -66,8 +67,9 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         val container = (application as WiCellLogApp).container
-        // Keep GPS updates active only if foreground Drive-Test service is logging
-        if (!container.repository.isLoggingActive.value) {
+        container.repository.setAppInForeground(false)
+        // Keep GPS updates active only if foreground Drive-Test / HUD service is running
+        if (!container.repository.isMonitorServiceRunning.value) {
             container.locationProvider.stopUpdates()
         }
     }

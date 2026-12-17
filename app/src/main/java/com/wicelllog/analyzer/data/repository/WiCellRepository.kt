@@ -90,6 +90,15 @@ class WiCellRepository(
     private val _isLoggingActive = MutableStateFlow(false)
     val isLoggingActive: StateFlow<Boolean> = _isLoggingActive.asStateFlow()
 
+    private val _isMonitorServiceRunning = MutableStateFlow(false)
+    val isMonitorServiceRunning: StateFlow<Boolean> = _isMonitorServiceRunning.asStateFlow()
+
+    private val _isAppInForeground = MutableStateFlow(true)
+    val isAppInForeground: StateFlow<Boolean> = _isAppInForeground.asStateFlow()
+
+    private val _nearbyTowers = MutableStateFlow<List<CellTowerEntity>>(emptyList())
+    val nearbyTowers: StateFlow<List<CellTowerEntity>> = _nearbyTowers.asStateFlow()
+
     private val _activeSessionId = MutableStateFlow<Long?>(null)
     val activeSessionId: StateFlow<Long?> = _activeSessionId.asStateFlow()
 
@@ -97,6 +106,8 @@ class WiCellRepository(
     private var lastServingGen: String? = null
     private var lastWifiBssid: String? = null
     private var lastLowSignalAlertMs: Long = 0L
+    private var lastRfRetriangulationMs: Long = 0L
+    private var lastNearbyQueryMs: Long = 0L
 
     val deviceLocation: StateFlow<DeviceGeoPoint?> = locationProvider.location
     val recentGeoSamples: Flow<List<RfSampleEntity>> = dao.observeRecentGeoSamples(300)
@@ -107,7 +118,23 @@ class WiCellRepository(
     val wolTargets: Flow<List<WolTargetEntity>> = dao.observeWolTargets()
 
     fun setSelectedSimSlot(slotIndex: Int) {
-        _selectedSimSlot.value = slotIndex.coerceAtLeast(0)
+        val next = slotIndex.coerceAtLeast(0)
+        if (_selectedSimSlot.value != next) {
+            _selectedSimSlot.value = next
+            // Reset handoff trackers so manual SIM switching does not log a false handoff event
+            lastServingCellKey = null
+            lastServingGen = null
+            _servingTowerLocation.value = null
+            _servingTowerBearing.value = null
+        }
+    }
+
+    fun setAppInForeground(inForeground: Boolean) {
+        _isAppInForeground.value = inForeground
+    }
+
+    fun setMonitorServiceRunning(running: Boolean) {
+        _isMonitorServiceRunning.value = running
     }
 
     fun setLoggingState(active: Boolean, sessionId: Long?) {
@@ -148,6 +175,7 @@ class WiCellRepository(
     }
 
     suspend fun deleteSession(sessionId: Long) = withContext(Dispatchers.IO) {
+        dao.deleteSamplesForSession(sessionId)
         dao.deleteSession(sessionId)
     }
 
@@ -157,8 +185,16 @@ class WiCellRepository(
      * Returns an alert message if signal dropped below configured threshold (with 60s cooldown).
      */
     suspend fun pollTelemetry(persistToDb: Boolean = false): String? {
-        val wifi = withContext(Dispatchers.IO) { wifiEngine.readConnectionInfo() }
-        val aps = withContext(Dispatchers.IO) { wifiEngine.readScanResults(wifi.bssid) }
+        // Fetch Wi-Fi scan results once and reuse them to enrich connected Wi-Fi metadata
+        val rawAps = withContext(Dispatchers.IO) { wifiEngine.readScanResults() }
+        val wifi = withContext(Dispatchers.IO) { wifiEngine.readConnectionInfo(preScannedAps = rawAps) }
+        val aps = if (wifi.bssid.isNotBlank()) {
+            rawAps.map { ap ->
+                ap.copy(isConnected = ap.bssid.equals(wifi.bssid, ignoreCase = true))
+            }
+        } else {
+            rawAps
+        }
         val cellReadout = cellularEngine.readCellular(_selectedSimSlot.value)
         val geo = locationProvider.refreshLastKnown() ?: locationProvider.location.value
         val tp = diagnostics.sampleThroughput()
@@ -184,11 +220,24 @@ class WiCellRepository(
         val cell = cellReadout.servingCell
         detectAndLogEvents(wifi, cell)
 
+        val now = System.currentTimeMillis()
+        // Query geographically nearby cached/imported towers around the user's GPS fix (throttled to 10s)
+        if (geo != null && now - lastNearbyQueryMs > 10_000L) {
+            lastNearbyQueryMs = now
+            refreshNearbyTowers(geo)
+        }
+
         // Record GPS observation & resolve tower location
         if (cell != null && cell.ci > 0L) {
             towerLookupService.recordObservation(cell, geo)
             val currentLoc = _servingTowerLocation.value
-            if (currentLoc == null || currentLoc.towerKey != cell.towerKey) {
+            val needsInitialOrSwitch = currentLoc == null || currentLoc.towerKey != cell.towerKey
+            val needsRfRefinement = currentLoc != null &&
+                currentLoc.towerKey == cell.towerKey &&
+                currentLoc.source == com.wicelllog.analyzer.data.model.CellLookupSource.RF_ESTIMATED &&
+                now - lastRfRetriangulationMs >= 15_000L
+            if (needsInitialOrSwitch || needsRfRefinement) {
+                if (needsRfRefinement) lastRfRetriangulationMs = now
                 val settings = settingsRepository.current()
                 val resolved = towerLookupService.resolveTowerLocation(
                     cell = cell,
@@ -208,6 +257,9 @@ class WiCellRepository(
             } else {
                 null
             }
+        } else {
+            _servingTowerLocation.value = null
+            _servingTowerBearing.value = null
         }
 
         if (persistToDb) {
@@ -245,7 +297,6 @@ class WiCellRepository(
         // Low-signal alert with 60s hysteresis/cooldown
         val settings = settingsRepository.current()
         val cellSig = cell?.primarySignalDbm
-        val now = System.currentTimeMillis()
         if (cellSig != null && cellSig > -140 && cellSig <= settings.signalDropThresholdDbm && now - lastLowSignalAlertMs > 60_000L) {
             lastLowSignalAlertMs = now
             withContext(Dispatchers.IO) {
@@ -337,8 +388,26 @@ class WiCellRepository(
         return loc
     }
 
-    suspend fun importOpenCellIdCsv(stream: InputStream): Int =
-        towerLookupService.importOpenCellIdCsv(stream)
+    suspend fun importOpenCellIdCsv(stream: InputStream): Int {
+        val count = towerLookupService.importOpenCellIdCsv(stream)
+        locationProvider.location.value?.let { refreshNearbyTowers(it) }
+        return count
+    }
+
+    private suspend fun refreshNearbyTowers(geo: DeviceGeoPoint) = withContext(Dispatchers.IO) {
+        val latDelta = 0.15 // ~16.7 km radius
+        val lonDelta = 0.25
+        val candidates = dao.findNearbyTowers(
+            minLat = geo.latitude - latDelta,
+            maxLat = geo.latitude + latDelta,
+            minLon = geo.longitude - lonDelta,
+            maxLon = geo.longitude + lonDelta,
+            limit = 200
+        )
+        _nearbyTowers.value = candidates
+            .sortedBy { CellTowerTriangulator.haversineDistanceMeters(geo.latitude, geo.longitude, it.latitude, it.longitude) }
+            .take(50)
+    }
 
     fun addWalkTestSpot(label: String) {
         val wifi = _wifiConnection.value

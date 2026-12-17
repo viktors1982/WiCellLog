@@ -25,6 +25,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -47,6 +48,8 @@ fun LogsScreen(viewModel: MainViewModel) {
     val context = LocalContext.current
     val sessions by viewModel.sessions.collectAsStateWithLifecycle()
     val events by viewModel.recentEvents.collectAsStateWithLifecycle()
+    val sessionFmt = remember { SimpleDateFormat("MMM dd, HH:mm", Locale.US) }
+    val eventFmt = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.US) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -64,22 +67,22 @@ fun LogsScreen(viewModel: MainViewModel) {
                     FilledTonalButton(
                         onClick = { viewModel.exportAndShare(context, "csv") },
                         modifier = Modifier.weight(1f)
-                    ) { Text("CSV") }
+                    ) { Text(stringResource(R.string.logs_export_csv), maxLines = 1) }
                     FilledTonalButton(
                         onClick = { viewModel.exportAndShare(context, "json") },
                         modifier = Modifier.weight(1f)
-                    ) { Text("JSON") }
+                    ) { Text(stringResource(R.string.logs_export_json), maxLines = 1) }
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = { viewModel.exportAndShare(context, "geojson") },
                         modifier = Modifier.weight(1f)
-                    ) { Text("GeoJSON") }
+                    ) { Text(stringResource(R.string.logs_export_geojson), maxLines = 1) }
                     OutlinedButton(
                         onClick = { viewModel.exportAndShare(context, "kml") },
                         modifier = Modifier.weight(1f)
-                    ) { Text("Google Earth KML") }
+                    ) { Text(stringResource(R.string.logs_export_kml), maxLines = 1) }
                 }
             }
         }
@@ -105,7 +108,6 @@ fun LogsScreen(viewModel: MainViewModel) {
             }
         } else {
             items(sessions, key = { it.id }) { session ->
-                val fmt = SimpleDateFormat("MMM dd, HH:mm", Locale.US)
                 Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
                     Column(Modifier.padding(12.dp)) {
                         Row(
@@ -116,7 +118,7 @@ fun LogsScreen(viewModel: MainViewModel) {
                             Column(Modifier.weight(1f)) {
                                 Text(session.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 Text(
-                                    text = "${fmt.format(Date(session.startedAtMs))} • ${session.sampleCount} samples",
+                                    text = "${sessionFmt.format(Date(session.startedAtMs))} • ${session.sampleCount} samples",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -147,7 +149,7 @@ fun LogsScreen(viewModel: MainViewModel) {
         }
 
         items(events.take(40), key = { it.id }) { ev ->
-            val timeStr = SimpleDateFormat("MM-dd HH:mm:ss", Locale.US).format(Date(ev.timestampMs))
+            val timeStr = eventFmt.format(Date(ev.timestampMs))
             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                 Row(
                     modifier = Modifier

@@ -36,6 +36,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -78,6 +79,7 @@ fun LiveDashboardScreen(
     val events by viewModel.recentEvents.collectAsStateWithLifecycle()
 
     val latestTp = throughput.lastOrNull()
+    val eventTimeFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -153,15 +155,11 @@ fun LiveDashboardScreen(
                             )
                             context.startActivity(intent)
                         } else {
-                            val next = !settings.floatingHudEnabled
-                            viewModel.setFloatingHudEnabled(next)
-                            if (next && !isLogging) {
-                                viewModel.startDriveTest(context, name = "HUD Monitor")
-                            }
+                            viewModel.toggleFloatingHud(context, !settings.floatingHudEnabled)
                         }
                     }
                 ) {
-                    Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Layers, contentDescription = stringResource(R.string.live_hud_toggle), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
                     Text(if (settings.floatingHudEnabled) "HUD ON" else "HUD")
                 }
@@ -392,7 +390,7 @@ fun LiveDashboardScreen(
                 )
             }
             items(events.take(5), key = { it.id }) { ev ->
-                val timeStr = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(ev.timestampMs))
+                val timeStr = eventTimeFmt.format(Date(ev.timestampMs))
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
                 ) {
@@ -424,6 +422,6 @@ fun LiveDashboardScreen(
 }
 
 private fun formatKbps(kbps: Double): String = when {
-    kbps >= 1000.0 -> "${"%.2f".format(kbps / 1000.0)} Mbps"
-    else -> "${"%.0f".format(kbps)} kbps"
+    kbps >= 1000.0 -> "${"%.2f".format(Locale.US, kbps / 1000.0)} Mbps"
+    else -> "${"%.0f".format(Locale.US, kbps)} kbps"
 }

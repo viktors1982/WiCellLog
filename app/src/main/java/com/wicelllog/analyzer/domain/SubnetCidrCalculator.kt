@@ -12,6 +12,7 @@ object SubnetCidrCalculator {
         if (parts.size != 4) return null
         var result = 0L
         for (part in parts) {
+            if (part.isEmpty() || !part.all { it.isDigit() }) return null
             val octet = part.toIntOrNull() ?: return null
             if (octet !in 0..255) return null
             result = (result shl 8) or octet.toLong()
@@ -35,9 +36,12 @@ object SubnetCidrCalculator {
     fun calculate(cidrInput: String): CidrInfo? {
         val trimmed = cidrInput.trim()
         val parts = trimmed.split("/")
+        if (parts.size > 2) return null
         val ipStr = parts[0].trim()
         val prefix = if (parts.size == 2) {
-            parts[1].trim().toIntOrNull() ?: return null
+            val prefixPart = parts[1].trim()
+            if (prefixPart.isEmpty() || !prefixPart.all { it.isDigit() }) return null
+            prefixPart.toIntOrNull() ?: return null
         } else {
             24
         }

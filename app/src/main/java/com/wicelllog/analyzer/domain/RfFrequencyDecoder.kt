@@ -4,6 +4,7 @@ import com.wicelllog.analyzer.data.model.CellBandInfo
 import com.wicelllog.analyzer.data.model.CellGeneration
 import com.wicelllog.analyzer.data.model.SignalGrade
 import com.wicelllog.analyzer.data.model.WifiBand
+import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
@@ -84,7 +85,8 @@ object RfFrequencyDecoder {
      * Extracts gNodeB ID (default 24-bit) and Cell Local ID (12-bit) from 36-bit 5G NR NCI.
      */
     fun extractNrGnbAndSector(nci: Long, gnbBitLength: Int = 24): Pair<Long, Int>? {
-        if (nci <= 0L) return null
+        // 36-bit NCI max value is (1L shl 36) - 1 = 68,719,476,735; rejects UNAVAILABLE_LONG (Long.MAX_VALUE)
+        if (nci <= 0L || nci > 68_719_476_735L) return null
         val cellIdBits = (36 - gnbBitLength).coerceIn(4, 14)
         val gnbId = nci shr cellIdBits
         val sectorMask = (1L shl cellIdBits) - 1L
@@ -98,7 +100,11 @@ object RfFrequencyDecoder {
         }
         return when (generation) {
             CellGeneration.LTE_4G -> decodeLteEarfcn(arfcn)
-            CellGeneration.NR_5G_SA, CellGeneration.NR_5G_NSA -> decodeNrArfcn(arfcn)
+            CellGeneration.NR_5G_SA -> decodeNrArfcn(arfcn)
+            CellGeneration.NR_5G_NSA -> {
+                // 5G NSA serving anchor is an LTE cell (EARFCN <= 68935), whereas secondary NR carriers use NR-ARFCN >= 100000
+                if (arfcn >= 100_000) decodeNrArfcn(arfcn) else decodeLteEarfcn(arfcn)
+            }
             CellGeneration.WCDMA_3G -> decodeUarfcn(arfcn)
             CellGeneration.GSM_2G -> decodeGsmArfcn(arfcn)
             CellGeneration.UNKNOWN -> CellBandInfo("Unknown", null, "—")
@@ -144,7 +150,7 @@ object RfFrequencyDecoder {
         return CellBandInfo(
             bandName = match.band,
             downlinkMhz = mhz,
-            frequencyLabel = "${match.band} (${"%.1f".format(mhz)} MHz)"
+            frequencyLabel = "${match.band} (${"%.1f".format(Locale.US, mhz)} MHz)"
         )
     }
 
@@ -178,7 +184,7 @@ object RfFrequencyDecoder {
         return CellBandInfo(
             bandName = band,
             downlinkMhz = mhz,
-            frequencyLabel = "$band (${"%.1f".format(mhz)} MHz)"
+            frequencyLabel = "$band (${"%.1f".format(Locale.US, mhz)} MHz)"
         )
     }
 
@@ -190,7 +196,7 @@ object RfFrequencyDecoder {
             in 4357..4458 -> "B5 (850)" to (uarfcn * 0.2)
             else -> return CellBandInfo("3G", null, "UARFCN $uarfcn")
         }
-        return CellBandInfo(band, mhz, "$band (${"%.1f".format(mhz)} MHz)")
+        return CellBandInfo(band, mhz, "$band (${"%.1f".format(Locale.US, mhz)} MHz)")
     }
 
     fun decodeGsmArfcn(arfcn: Int): CellBandInfo {
@@ -200,6 +206,6 @@ object RfFrequencyDecoder {
             in 512..885 -> "DCS-1800" to (1805.2 + 0.2 * (arfcn - 512))
             else -> return CellBandInfo("2G", null, "ARFCN $arfcn")
         }
-        return CellBandInfo(band, mhz, "$band (${"%.1f".format(mhz)} MHz)")
+        return CellBandInfo(band, mhz, "$band (${"%.1f".format(Locale.US, mhz)} MHz)")
     }
 }

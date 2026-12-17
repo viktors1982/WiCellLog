@@ -123,5 +123,66 @@ class CellTowerTriangulatorTest {
 
         // Malformed / invalid coordinates rejected
         assertNull(CellTowerTriangulator.parseOpenCellIdCsvLine("LTE,247,1,10,20,0,999.0,999.0,500"))
+        // Null Island rejected
+        assertNull(CellTowerTriangulator.parseOpenCellIdCsvLine("LTE,247,1,10,20,0,0.0,0.0,500"))
+        // Quoted CSV fields accepted
+        val quoted = CellTowerTriangulator.parseOpenCellIdCsvLine(
+            "\"LTE\",\"247\",\"1\",\"1024\",\"3160323\",\"120\",\"24.1052\",\"56.9496\",\"1200\",\"42\""
+        )
+        assertNotNull(quoted)
+        assertEquals(56.9496, quoted!!.latitude, 0.0001)
+    }
+
+    @Test
+    fun timingAdvanceHandles5gNrMicrosAnd5gNsaLteAnchorAccurately() {
+        // 5G SA Android API 34 timingAdvanceMicros = 5 us -> (5.5 * 299.792) = 1648.86 m
+        val nrDist = CellTowerTriangulator.estimateDistanceFromTimingAdvance(CellGeneration.NR_5G_SA, 5)
+        assertNotNull(nrDist)
+        assertEquals(1648.86, nrDist!!, 1.0)
+        assertNull(CellTowerTriangulator.estimateDistanceFromTimingAdvance(CellGeneration.NR_5G_SA, 2000))
+
+        // 5G NSA anchor is CellInfoLte -> LTE TA units (10.5 * 78.12 = 820.26 m)
+        val nsaDist = CellTowerTriangulator.estimateDistanceFromTimingAdvance(CellGeneration.NR_5G_NSA, 10)
+        assertNotNull(nsaDist)
+        assertEquals(820.26, nsaDist!!, 1.0)
+    }
+
+    @Test
+    fun beaconDbMaps5gNsaToLteAnd5gSaToNrAndDisablesLacfFallback() {
+        val nsaCell = CellTowerSnapshot(
+            mcc = 247, mnc = 1, generation = CellGeneration.NR_5G_NSA,
+            ci = 3160323L, tacOrLac = 1042, rsrpDbm = -88
+        )
+        val nsaReq = CellTowerTriangulator.buildBeaconDbRequestJson(nsaCell)!!
+        assertTrue(nsaReq.contains(""""radioType":"lte""""))
+        assertTrue(nsaReq.contains(""""lacf":false"""))
+
+        val saCell = CellTowerSnapshot(
+            mcc = 247, mnc = 1, generation = CellGeneration.NR_5G_SA,
+            ci = 987654321L, tacOrLac = 0, rsrpDbm = -84
+        )
+        val saReq = CellTowerTriangulator.buildBeaconDbRequestJson(saCell)!!
+        assertTrue(saReq.contains(""""radioType":"nr""""))
+        assertTrue(!saReq.contains("locationAreaCode"))
+
+        // Reject Null Island in response
+        assertNull(CellTowerTriangulator.parseBeaconDbResponse("""{"location":{"lat":0.0,"lng":0.0},"accuracy":500}"""))
+    }
+
+    @Test
+    fun rfTriangulationAppliesTimingAdvanceForDisplayRadioLabels() {
+        val singleObs = listOf(SignalGeoObservation(56.9500, 24.1000, signalDbm = -95, timingAdvance = 25))
+        val est = CellTowerTriangulator.estimateTowerLocationFromObservations(
+            towerKey = "4G LTE:247:1:100:777",
+            radio = "4G LTE",
+            mcc = 247,
+            mnc = 1,
+            lacOrTac = 100,
+            cellId = 777L,
+            observations = singleObs
+        )
+        assertNotNull(est)
+        // TA=25 on LTE -> (25.5 * 78.12) ≈ 1992m > default 350m
+        assertTrue("Expected TA range ~1992m, got ${est!!.rangeMeters}", est.rangeMeters >= 1900)
     }
 }

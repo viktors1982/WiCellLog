@@ -7,6 +7,7 @@ import android.content.ContextWrapper
 import android.content.res.Configuration
 import android.os.Build
 import android.os.LocaleList
+import androidx.core.content.edit
 import java.util.Locale
 
 enum class AppLanguage(val tag: String) {
@@ -61,9 +62,9 @@ object AppLocaleManager {
         }
 
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-            .edit()
-            .putString(KEY_LANGUAGE_TAG, language.tag)
-            .apply()
+            .edit {
+                putString(KEY_LANGUAGE_TAG, language.tag)
+            }
 
         findActivity(context)?.recreate()
     }

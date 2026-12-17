@@ -29,6 +29,7 @@ import com.wicelllog.analyzer.data.model.NeighborCellSnapshot
 import com.wicelllog.analyzer.domain.CellTowerTriangulator
 import com.wicelllog.analyzer.domain.RfFrequencyDecoder
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.Executors
 import kotlin.coroutines.resume
 
@@ -161,22 +162,25 @@ class CellularAnalyzerEngine(private val context: Context) {
     @SuppressLint("MissingPermission")
     private suspend fun requestFreshCellInfo(tm: TelephonyManager): List<CellInfo>? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
-        return suspendCancellableCoroutine { cont ->
-            try {
-                tm.requestCellInfoUpdate(
-                    callbackExecutor,
-                    object : TelephonyManager.CellInfoCallback() {
-                        override fun onCellInfo(cellInfo: MutableList<CellInfo>) {
-                            if (cont.isActive) cont.resume(cellInfo)
-                        }
+        // Guard against OEM modems where requestCellInfoUpdate never fires onCellInfo/onError
+        return withTimeoutOrNull(2_500L) {
+            suspendCancellableCoroutine { cont ->
+                try {
+                    tm.requestCellInfoUpdate(
+                        callbackExecutor,
+                        object : TelephonyManager.CellInfoCallback() {
+                            override fun onCellInfo(cellInfo: MutableList<CellInfo>) {
+                                if (cont.isActive) cont.resume(cellInfo)
+                            }
 
-                        override fun onError(errorCode: Int, detail: Throwable?) {
-                            if (cont.isActive) cont.resume(null)
+                            override fun onError(errorCode: Int, detail: Throwable?) {
+                                if (cont.isActive) cont.resume(null)
+                            }
                         }
-                    }
-                )
-            } catch (_: Throwable) {
-                if (cont.isActive) cont.resume(null)
+                    )
+                } catch (_: Throwable) {
+                    if (cont.isActive) cont.resume(null)
+                }
             }
         }
     }
@@ -201,7 +205,7 @@ class CellularAnalyzerEngine(private val context: Context) {
             val rsrq = ss.ssRsrq.takeIf { it != CellInfo.UNAVAILABLE && it in -34..3 }
             val sinr = ss.ssSinr.takeIf { it != CellInfo.UNAVAILABLE && it in -23..40 }
             val ta = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-                ss.timingAdvanceMicros.takeIf { it != CellInfo.UNAVAILABLE && it >= 0 }
+                ss.timingAdvanceMicros.takeIf { it != CellInfo.UNAVAILABLE && it in 0..1282 }
             } else {
                 null
             }
@@ -310,8 +314,18 @@ class CellularAnalyzerEngine(private val context: Context) {
             is CellInfoWcdma -> {
                 val id: CellIdentityWcdma = info.cellIdentity
                 val ss: CellSignalStrengthWcdma = info.cellSignalStrength
-                val mcc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) id.mccString?.toIntOrNull() ?: 0 else 0
-                val mnc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) id.mncString?.toIntOrNull() ?: 0 else 0
+                val mcc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    id.mccString?.toIntOrNull() ?: 0
+                } else {
+                    @Suppress("DEPRECATION")
+                    id.mcc.takeIf { it in 100..999 } ?: 0
+                }
+                val mnc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    id.mncString?.toIntOrNull() ?: 0
+                } else {
+                    @Suppress("DEPRECATION")
+                    id.mnc.takeIf { it in 0..999 } ?: 0
+                }
                 val cid = id.cid.takeIf { it != CellInfo.UNAVAILABLE && it > 0 }?.toLong() ?: 0L
                 val lac = id.lac.takeIf { it != CellInfo.UNAVAILABLE && it >= 0 } ?: 0
                 val psc = id.psc.takeIf { it != CellInfo.UNAVAILABLE && it >= 0 } ?: -1
@@ -340,8 +354,18 @@ class CellularAnalyzerEngine(private val context: Context) {
             is CellInfoGsm -> {
                 val id: CellIdentityGsm = info.cellIdentity
                 val ss: CellSignalStrengthGsm = info.cellSignalStrength
-                val mcc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) id.mccString?.toIntOrNull() ?: 0 else 0
-                val mnc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) id.mncString?.toIntOrNull() ?: 0 else 0
+                val mcc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    id.mccString?.toIntOrNull() ?: 0
+                } else {
+                    @Suppress("DEPRECATION")
+                    id.mcc.takeIf { it in 100..999 } ?: 0
+                }
+                val mnc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    id.mncString?.toIntOrNull() ?: 0
+                } else {
+                    @Suppress("DEPRECATION")
+                    id.mnc.takeIf { it in 0..999 } ?: 0
+                }
                 val cid = id.cid.takeIf { it != CellInfo.UNAVAILABLE && it > 0 }?.toLong() ?: 0L
                 val lac = id.lac.takeIf { it != CellInfo.UNAVAILABLE && it >= 0 } ?: 0
                 val arfcn = id.arfcn.takeIf { it != CellInfo.UNAVAILABLE && it >= 0 } ?: -1

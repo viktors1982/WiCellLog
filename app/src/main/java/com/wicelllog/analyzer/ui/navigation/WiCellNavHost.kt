@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CellTower
 import androidx.compose.material.icons.filled.History
@@ -34,6 +35,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -90,6 +92,21 @@ fun WiCellNavHost(container: AppContainer) {
         )
     }
 
+    // Re-check runtime permission whenever returning from Android system Settings
+    LifecycleResumeEffect(Unit) {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted != hasPermissions) {
+            hasPermissions = granted
+            if (granted) {
+                container.locationProvider.startUpdates()
+                container.cellularEngine.startDisplayInfoListener()
+                viewModel.refreshNow()
+            }
+        }
+        onPauseOrDispose {}
+    }
+
     val permLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
@@ -128,6 +145,13 @@ fun WiCellNavHost(container: AppContainer) {
                         else -> stringResource(R.string.app_name)
                     }
                     Text(titleText)
+                },
+                navigationIcon = {
+                    if (currentRoute == "settings") {
+                        IconButton(onClick = { navController.popBackStack() }) {
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                        }
+                    }
                 },
                 actions = {
                     if (currentRoute != "settings") {

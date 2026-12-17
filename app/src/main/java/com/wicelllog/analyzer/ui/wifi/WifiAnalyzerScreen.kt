@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -62,6 +64,7 @@ import com.wicelllog.analyzer.ui.theme.SignalExcellent
 import com.wicelllog.analyzer.ui.theme.SignalFair
 import com.wicelllog.analyzer.ui.theme.WifiCyan
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WifiAnalyzerScreen(viewModel: MainViewModel) {
     val aps by viewModel.wifiScanAps.collectAsStateWithLifecycle()
@@ -115,7 +118,7 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
             Button(onClick = { viewModel.triggerWifiScan() }) {
                 Icon(Icons.Default.Radar, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.scan))
+                Text(stringResource(R.string.wifi_scan_now))
             }
         }
 
@@ -164,8 +167,8 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                             ) {
                                 bestChannels.forEach { ch ->
                                     MetricPill(
-                                        label = "Ch ${ch.channel} (${ch.frequencyMhz} MHz)",
-                                        value = "Score ${ch.score}/100 • ${ch.overlappingApCount} AP",
+                                        label = "Ch ${ch.channel}",
+                                        value = "${ch.score}% • ${ch.overlappingApCount} AP",
                                         accent = SignalExcellent,
                                         modifier = Modifier.weight(1f)
                                     )
@@ -268,7 +271,7 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                         }
                     }
 
-                    items(filteredAps, key = { it.bssid }) { ap ->
+                    items(filteredAps, key = { "${it.bssid}_${it.frequencyMhz}" }) { ap ->
                         val sigColor = signalColorForDbm(ap.rssiDbm)
                         Card(
                             colors = CardDefaults.cardColors(
@@ -305,7 +308,10 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                                     )
                                 }
                                 Spacer(Modifier.height(6.dp))
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
                                     TagChip("${ap.band.label} Ch ${ap.channel}")
                                     TagChip("${ap.channelWidthMhz} MHz")
                                     TagChip(ap.standard.label)
@@ -389,7 +395,7 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                         item {
                             Text("Open / Legacy / WPS Access Points", style = MaterialTheme.typography.titleSmall)
                         }
-                        items(openOrWps, key = { "sec_${it.bssid}" }) { ap ->
+                        items(openOrWps, key = { "sec_${it.bssid}_${it.frequencyMhz}" }) { ap ->
                             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
                                 Row(
                                     Modifier
@@ -453,7 +459,7 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                                     viewModel.addWalkSpot(walkLabel)
                                     walkLabel = ""
                                 }) {
-                                    Icon(Icons.Default.AddLocationAlt, contentDescription = null)
+                                    Icon(Icons.Default.AddLocationAlt, contentDescription = stringResource(R.string.wifi_walk_add_spot))
                                 }
                             }
                         }

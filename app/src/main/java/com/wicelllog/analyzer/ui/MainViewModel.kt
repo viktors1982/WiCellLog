@@ -2,6 +2,7 @@ package com.wicelllog.analyzer.ui
 
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -22,6 +23,7 @@ import com.wicelllog.analyzer.data.repository.WiCellRepository
 import com.wicelllog.analyzer.domain.NetworkPortCatalog
 import com.wicelllog.analyzer.domain.SubnetCidrCalculator
 import com.wicelllog.analyzer.monitor.RfMonitorService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,7 +33,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.InputStream
+import java.util.Locale
 
 class MainViewModel(val repository: WiCellRepository) : ViewModel() {
 
@@ -61,6 +65,7 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val cachedTowers = repository.cachedTowers
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val nearbyTowers = repository.nearbyTowers
     val towerCount = repository.towerCount
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), 0)
     val wolTargets = repository.wolTargets
@@ -134,8 +139,8 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
         if (foregroundPollJob?.isActive == true) return
         foregroundPollJob = viewModelScope.launch {
             while (isActive) {
-                // Only poll here when the foreground service isn't already polling
-                if (!repository.isLoggingActive.value) {
+                // Only poll here while the UI is in foreground AND the foreground service isn't already polling
+                if (repository.isAppInForeground.value && !repository.isMonitorServiceRunning.value) {
                     runCatching { repository.pollTelemetry(persistToDb = false) }
                 }
                 val intervalSec = settings.value.samplingIntervalSec.coerceIn(1, 30)
@@ -167,10 +172,27 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
             _statusBanner.value = "Resolving serving cell tower…"
             val loc = repository.forceResolveServingTower()
             _statusBanner.value = if (loc != null) {
-                "Tower located via ${loc.source.label} (${"%.5f".format(loc.latitude)}, ${"%.5f".format(loc.longitude)})"
+                "Tower located via ${loc.source.label} (${"%.5f".format(Locale.US, loc.latitude)}, ${"%.5f".format(Locale.US, loc.longitude)})"
             } else {
                 "Tower not found yet — enable BeaconDB, import OpenCelliD CSV, or move to triangulate"
             }
+        }
+    }
+
+    fun importOpenCellIdCsvUri(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            _statusBanner.value = "Importing OpenCelliD CSV…"
+            val count = runCatching {
+                withContext(Dispatchers.IO) {
+                    context.contentResolver.openInputStream(uri)?.use { stream ->
+                        repository.importOpenCellIdCsv(stream)
+                    } ?: 0
+                }
+            }.getOrElse { ex ->
+                _statusBanner.value = "Import failed: ${ex.message}"
+                return@launch
+            }
+            _statusBanner.value = "Imported $count cell towers into local offline DB"
         }
     }
 
@@ -188,6 +210,21 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
 
     fun stopDriveTest(context: Context) {
         RfMonitorService.stop(context)
+    }
+
+    fun toggleFloatingHud(context: Context, enabled: Boolean) {
+        viewModelScope.launch {
+            repository.settingsRepository.setFloatingHudEnabled(enabled)
+            if (enabled) {
+                if (!repository.isMonitorServiceRunning.value) {
+                    RfMonitorService.start(context, recordSession = false)
+                }
+            } else {
+                if (!repository.isLoggingActive.value && repository.isMonitorServiceRunning.value) {
+                    RfMonitorService.stop(context)
+                }
+            }
+        }
     }
 
     fun addWalkSpot(label: String) = repository.addWalkTestSpot(label)

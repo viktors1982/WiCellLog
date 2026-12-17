@@ -3,6 +3,8 @@ package com.wicelllog.analyzer.ui.tools
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,6 +40,7 @@ import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -60,7 +63,9 @@ import com.wicelllog.analyzer.ui.theme.SignalCritical
 import com.wicelllog.analyzer.ui.theme.SignalExcellent
 import com.wicelllog.analyzer.ui.theme.SignalFair
 import com.wicelllog.analyzer.ui.theme.WifiCyan
+import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun NetworkToolsScreen(viewModel: MainViewModel) {
     val wifi by viewModel.wifiConnection.collectAsStateWithLifecycle()
@@ -87,8 +92,18 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
     val publicIp by viewModel.publicIpInfo.collectAsStateWithLifecycle()
 
     var selectedTab by remember { mutableIntStateOf(0) }
-    var targetInput by remember(portTargetState, wifi.gatewayIp) {
+    var targetInput by remember {
         mutableStateOf(portTargetState.ifBlank { wifi.gatewayIp.ifBlank { "192.168.1.1" } })
+    }
+    LaunchedEffect(portTargetState) {
+        if (portTargetState.isNotBlank()) {
+            targetInput = portTargetState
+        }
+    }
+    LaunchedEffect(wifi.gatewayIp) {
+        if (targetInput == "192.168.1.1" && portTargetState.isBlank() && wifi.gatewayIp.isNotBlank()) {
+            targetInput = wifi.gatewayIp
+        }
     }
     var selectedPreset by remember { mutableStateOf(PortScanPreset.TOP_COMMON) }
     var customPorts by remember { mutableStateOf("") }
@@ -244,11 +259,12 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                                 modifier = Modifier.fillMaxWidth()
                             )
                             Spacer(Modifier.height(8.dp))
-                            Row(
+                            FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                PortScanPreset.entries.take(3).forEach { preset ->
+                                PortScanPreset.entries.forEach { preset ->
                                     FilterChip(
                                         selected = selectedPreset == preset && customPorts.isBlank(),
                                         onClick = {
@@ -258,16 +274,6 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                                         label = { Text(preset.label, maxLines = 1) }
                                     )
                                 }
-                            }
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                FilterChip(
-                                    selected = selectedPreset == PortScanPreset.WELL_KNOWN_256 && customPorts.isBlank(),
-                                    onClick = {
-                                        selectedPreset = PortScanPreset.WELL_KNOWN_256
-                                        customPorts = ""
-                                    },
-                                    label = { Text(PortScanPreset.WELL_KNOWN_256.label) }
-                                )
                             }
                             Spacer(Modifier.height(6.dp))
                             OutlinedTextField(
@@ -407,11 +413,14 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                                 Button(
                                     onClick = { if (isPinging) viewModel.stopPing() else viewModel.startPing(pingTarget) }
                                 ) {
-                                    Text(if (isPinging) stringResource(R.string.stop) else "Ping")
+                                    Text(if (isPinging) stringResource(R.string.stop) else stringResource(R.string.tools_ping_start))
                                 }
                             }
                             Spacer(Modifier.height(6.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                                 listOfNotNull(
                                     wifi.gatewayIp.takeIf { it.isNotBlank() },
                                     "1.1.1.1",
@@ -430,9 +439,9 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                                 PingSparklineChart(samples = st.samples)
                                 Spacer(Modifier.height(8.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    MetricPill("Avg", st.avgMs?.let { "${"%.1f".format(it)} ms" } ?: "—", SignalExcellent, Modifier.weight(1f))
-                                    MetricPill("Jitter", st.jitterMs?.let { "${"%.1f".format(it)} ms" } ?: "—", WifiCyan, Modifier.weight(1f))
-                                    MetricPill("Loss", "${"%.0f".format(st.lossPercent)}%", if (st.lossPercent > 0) SignalCritical else SignalExcellent, Modifier.weight(1f))
+                                    MetricPill("Avg", st.avgMs?.let { "${"%.1f".format(Locale.US, it)} ms" } ?: "—", SignalExcellent, Modifier.weight(1f))
+                                    MetricPill("Jitter", st.jitterMs?.let { "${"%.1f".format(Locale.US, it)} ms" } ?: "—", WifiCyan, Modifier.weight(1f))
+                                    MetricPill("Loss", "${"%.0f".format(Locale.US, st.lossPercent)}%", if (st.lossPercent > 0) SignalCritical else SignalExcellent, Modifier.weight(1f))
                                 }
                             }
                         }
@@ -443,24 +452,20 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                             title = "DNS Lookup & Resolver Race",
                             trailing = { Icon(Icons.Default.Dns, contentDescription = null, tint = WifiCyan) }
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            OutlinedTextField(
+                                value = dnsDomain,
+                                onValueChange = { dnsDomain = it },
+                                label = { Text("Domain") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Button(
+                                onClick = { viewModel.runDnsBenchmark(dnsDomain) },
+                                enabled = !isBenchmarkingDns,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                OutlinedTextField(
-                                    value = dnsDomain,
-                                    onValueChange = { dnsDomain = it },
-                                    label = { Text("Domain") },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Button(
-                                    onClick = { viewModel.runDnsBenchmark(dnsDomain) },
-                                    enabled = !isBenchmarkingDns
-                                ) {
-                                    Text(if (isBenchmarkingDns) "…" else "Race")
-                                }
+                                Text(if (isBenchmarkingDns) "…" else stringResource(R.string.tools_dns_race), maxLines = 1)
                             }
                             if (dnsResults.isNotEmpty()) {
                                 Spacer(Modifier.height(10.dp))
@@ -567,21 +572,19 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
 
                     item {
                         SectionCard(title = "IPv4 CIDR / Subnet Calculator") {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
+                            OutlinedTextField(
+                                value = cidrInput,
+                                onValueChange = { cidrInput = it },
+                                label = { Text("IP/Prefix (e.g. 10.0.10.5/22)") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Button(
+                                onClick = { viewModel.calculateCidr(cidrInput) },
+                                modifier = Modifier.fillMaxWidth()
                             ) {
-                                OutlinedTextField(
-                                    value = cidrInput,
-                                    onValueChange = { cidrInput = it },
-                                    label = { Text("IP/Prefix (e.g. 10.0.10.5/22)") },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Button(onClick = { viewModel.calculateCidr(cidrInput) }) {
-                                    Text("Calc")
-                                }
+                                Text(stringResource(R.string.tools_cidr_calc), maxLines = 1)
                             }
                             cidrInfo?.let { c ->
                                 Spacer(Modifier.height(8.dp))

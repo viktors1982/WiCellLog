@@ -64,26 +64,38 @@ class WifiAnalyzerEngine(private val context: Context) {
 
     @SuppressLint("MissingPermission")
     @Suppress("DEPRECATION")
-    fun readConnectionInfo(): WifiConnectionInfo {
+    fun readConnectionInfo(preScannedAps: List<WifiScanAp>? = null): WifiConnectionInfo {
         val cm = connectivityManager
         val wm = wifiManager ?: return WifiConnectionInfo()
 
         val activeNetwork = cm?.activeNetwork
-        val caps = activeNetwork?.let { cm.getNetworkCapabilities(it) }
-        val isWifiTransport = caps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+        val activeCaps = activeNetwork?.let { cm.getNetworkCapabilities(it) }
+        // Find the Wi-Fi network even if a VPN is active or Wi-Fi has no WAN route (local-only AP)
+        val wifiNetwork = when {
+            activeCaps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true -> activeNetwork
+            cm != null -> runCatching {
+                cm.allNetworks.firstOrNull { net ->
+                    cm.getNetworkCapabilities(net)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
+                }
+            }.getOrNull()
+            else -> null
+        }
+        val wifiCaps = wifiNetwork?.let { cm?.getNetworkCapabilities(it) }
+        val isWifiTransport = wifiCaps?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) == true
 
-        val wifiInfo: WifiInfo? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && caps != null) {
-            (caps.transportInfo as? WifiInfo) ?: runCatching { wm.connectionInfo }.getOrNull()
+        val wifiInfo: WifiInfo? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && wifiCaps != null) {
+            (wifiCaps.transportInfo as? WifiInfo) ?: runCatching { wm.connectionInfo }.getOrNull()
         } else {
             runCatching { wm.connectionInfo }.getOrNull()
         }
 
-        if (!isWifiTransport && (wifiInfo == null || wifiInfo.networkId == -1)) {
+        val hasValidLink = isWifiTransport ||
+            (wifiInfo != null && (wifiInfo.networkId != -1 || (wifiInfo.rssi > -120 && wifiInfo.frequency > 2000)))
+        if (!hasValidLink || wifiInfo == null) {
             return WifiConnectionInfo(isConnected = false)
         }
-        if (wifiInfo == null) return WifiConnectionInfo(isConnected = false)
 
-        val linkProps: LinkProperties? = activeNetwork?.let { cm.getLinkProperties(it) }
+        val linkProps: LinkProperties? = (wifiNetwork ?: activeNetwork)?.let { cm?.getLinkProperties(it) }
         val rawSsid = wifiInfo.ssid?.removePrefix("\"")?.removeSuffix("\"") ?: ""
         val cleanSsid = if (rawSsid == "<unknown ssid>") "Hidden / Location Off" else rawSsid
         val bssid = OuiVendorLookup.normalizeMac(wifiInfo.bssid)
@@ -139,7 +151,8 @@ class WifiAnalyzerEngine(private val context: Context) {
         val score = RfFrequencyDecoder.wifiQualityScore(rssi)
 
         // Attempt to match connected BSSID in scan results to obtain channel width & security label
-        val matchedAp = readScanResults(connectedBssid = bssid).firstOrNull {
+        val scanPool = preScannedAps ?: readScanResults(connectedBssid = bssid)
+        val matchedAp = scanPool.firstOrNull {
             bssid.isNotBlank() && it.bssid.equals(bssid, ignoreCase = true)
         }
 
@@ -218,6 +231,7 @@ class WifiAnalyzerEngine(private val context: Context) {
                 isConnected = normConnected.isNotBlank() && bssid.equals(normConnected, ignoreCase = true)
             )
         }.sortedByDescending { it.rssiDbm }
+            .distinctBy { "${it.bssid.uppercase()}_${it.frequencyMhz}" }
     }
 
     private fun mapChannelWidth(widthCode: Int): Int = when (widthCode) {

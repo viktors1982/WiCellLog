@@ -7,6 +7,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,6 +44,7 @@ import com.wicelllog.analyzer.util.AppLanguage
 import com.wicelllog.analyzer.util.AppLocaleManager
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(
     viewModel: MainViewModel,
@@ -55,11 +58,7 @@ fun SettingsScreen(
 
     val csvPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.openInputStream(uri)?.let { stream ->
-                    viewModel.importOpenCellIdCsv(stream)
-                }
-            }
+            viewModel.importOpenCellIdCsvUri(context, uri)
         }
     }
 
@@ -73,32 +72,38 @@ fun SettingsScreen(
             SectionCard(title = stringResource(R.string.settings_appearance)) {
                 Text(stringResource(R.string.settings_theme), style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     FilterChip(
                         selected = settings.themeMode == AppThemeMode.OLED_BLACK,
                         onClick = { viewModel.setThemeMode(AppThemeMode.OLED_BLACK) },
-                        label = { Text("OLED Black") }
+                        label = { Text(stringResource(R.string.settings_theme_oled)) }
                     )
                     FilterChip(
                         selected = settings.themeMode == AppThemeMode.DARK,
                         onClick = { viewModel.setThemeMode(AppThemeMode.DARK) },
-                        label = { Text("Dark") }
+                        label = { Text(stringResource(R.string.settings_theme_dark)) }
                     )
                     FilterChip(
                         selected = settings.themeMode == AppThemeMode.SYSTEM,
                         onClick = { viewModel.setThemeMode(AppThemeMode.SYSTEM) },
-                        label = { Text("System") }
+                        label = { Text(stringResource(R.string.settings_theme_system)) }
                     )
                     FilterChip(
                         selected = settings.themeMode == AppThemeMode.LIGHT,
                         onClick = { viewModel.setThemeMode(AppThemeMode.LIGHT) },
-                        label = { Text("Light") }
+                        label = { Text(stringResource(R.string.settings_theme_light)) }
                     )
                 }
                 Spacer(Modifier.height(10.dp))
                 Text(stringResource(R.string.settings_language), style = MaterialTheme.typography.labelMedium)
                 Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     listOf(
                         AppLanguage.SYSTEM to stringResource(R.string.settings_lang_system),
                         AppLanguage.ENGLISH to stringResource(R.string.settings_lang_en),
@@ -225,7 +230,7 @@ fun SettingsScreen(
                                     Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "package:${context.packageName}".toUri())
                                 )
                             } else {
-                                viewModel.setFloatingHudEnabled(enabled)
+                                viewModel.toggleFloatingHud(context, enabled)
                             }
                         }
                     )

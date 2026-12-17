@@ -85,5 +85,5 @@ Serving Cell (MCC, MNC, TAC/LAC, CI/NCI, RSRP, Timing Advance)
    └── Tier 4: On-Device RF Signal-Weighted Centroid + 3GPP Timing Advance Distance Ring
                - Records `(lat, lon, RSRP, TA)` in `tower_observations` while walking/driving
                - Computes linear-power-weighted centroid `Σ(pos · 10^((dBm+140)/15)) / Σ(w)`
-               - Draws Timing Advance propagation circle (`LTE: 78.12m/TA`, `GSM: 553.85m/TA`, `NR: 39.06m/TA`)
+               - Draws Timing Advance propagation circle (`LTE/5G NSA: 78.12m/TA`, `GSM: 553.85m/TA`, `5G NR SA API 34+: 299.79m/µs`)
 ```

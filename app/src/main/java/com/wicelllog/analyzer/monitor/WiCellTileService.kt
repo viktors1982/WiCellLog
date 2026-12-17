@@ -14,17 +14,23 @@ class WiCellTileService : TileService() {
     override fun onClick() {
         super.onClick()
         val repo = (application as WiCellLogApp).container.repository
-        if (repo.isLoggingActive.value) {
+        val wasActive = repo.isLoggingActive.value
+        if (wasActive) {
             RfMonitorService.stop(this)
+            updateTileState(active = false)
         } else {
             RfMonitorService.start(this, recordSession = true)
+            updateTileState(active = true)
         }
-        refreshTile()
     }
 
     private fun refreshTile() {
-        val tile = qsTile ?: return
         val active = (application as WiCellLogApp).container.repository.isLoggingActive.value
+        updateTileState(active)
+    }
+
+    private fun updateTileState(active: Boolean) {
+        val tile = qsTile ?: return
         tile.state = if (active) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
         tile.label = "WiCellLog"
         tile.updateTile()

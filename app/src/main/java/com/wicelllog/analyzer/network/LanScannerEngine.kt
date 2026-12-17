@@ -13,19 +13,25 @@ import com.wicelllog.analyzer.domain.SubnetCidrCalculator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.URL
 import java.util.Collections
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.resume
 
 /**
  * Non-root LAN Device Discovery + mDNS/Bonjour + SSDP/UPnP Service Browser
@@ -237,7 +243,7 @@ class LanScannerEngine(private val context: Context) {
                     val st = headers["st"] ?: headers["nt"] ?: "upnp:device"
                     val location = headers["location"].orEmpty()
                     val host = packet.address?.hostAddress.orEmpty()
-                    val port = Regex(":(\\d+)/").find(location)?.groupValues?.get(1)?.toIntOrNull() ?: 1900
+                    val port = runCatching { URL(location).port.takeIf { it > 0 } }.getOrNull() ?: 1900
 
                     out += DiscoveredService(
                         name = server.ifBlank { st }.take(48),
@@ -264,48 +270,87 @@ class LanScannerEngine(private val context: Context) {
             "_hap._tcp.",
             "_home-assistant._tcp."
         )
-        val activeListeners = mutableListOf<NsdManager.DiscoveryListener>()
+        val activeListeners = Collections.synchronizedList(mutableListOf<NsdManager.DiscoveryListener>())
+        val resolveQueue = Channel<NsdServiceInfo>(capacity = Channel.UNLIMITED)
+        val seenKeys = Collections.synchronizedSet(mutableSetOf<String>())
 
-        for (type in serviceTypes) {
-            val listener = object : NsdManager.DiscoveryListener {
-                override fun onStartDiscoveryFailed(serviceType: String?, errorCode: Int) = Unit
-                override fun onStopDiscoveryFailed(serviceType: String?, errorCode: Int) = Unit
-                override fun onDiscoveryStarted(regType: String?) = Unit
-                override fun onDiscoveryStopped(serviceType: String?) = Unit
-                override fun onServiceLost(serviceInfo: NsdServiceInfo?) = Unit
-
-                override fun onServiceFound(serviceInfo: NsdServiceInfo) {
-                    runCatching {
-                        manager.resolveService(
-                            serviceInfo,
-                            object : NsdManager.ResolveListener {
-                                override fun onResolveFailed(info: NsdServiceInfo?, errorCode: Int) = Unit
-                                override fun onServiceResolved(info: NsdServiceInfo) {
-                                    val hostAddr = info.host?.hostAddress.orEmpty()
-                                    out += DiscoveredService(
-                                        name = info.serviceName.orEmpty(),
-                                        protocol = "mDNS",
-                                        serviceType = info.serviceType.orEmpty().trimEnd('.'),
-                                        host = hostAddr,
-                                        port = info.port,
-                                        details = "${info.serviceName} (${info.port})"
-                                    )
-                                }
-                            }
-                        )
+        coroutineScope {
+            // Single sequential resolver avoids NsdManager.FAILURE_ALREADY_ACTIVE on Android <14
+            val resolverJob = launch(Dispatchers.IO) {
+                for (serviceInfo in resolveQueue) {
+                    val resolved = resolveMdnsServiceSequentially(manager, serviceInfo)
+                    if (resolved != null) {
+                        out += resolved
                     }
                 }
             }
-            val ok = runCatching {
-                manager.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, listener)
-                true
-            }.getOrDefault(false)
-            if (ok) activeListeners += listener
-        }
 
-        delay(durationMs)
-        activeListeners.forEach { listener ->
-            runCatching { manager.stopServiceDiscovery(listener) }
+            try {
+                for (type in serviceTypes) {
+                    val listener = object : NsdManager.DiscoveryListener {
+                        override fun onStartDiscoveryFailed(serviceType: String?, errorCode: Int) = Unit
+                        override fun onStopDiscoveryFailed(serviceType: String?, errorCode: Int) = Unit
+                        override fun onDiscoveryStarted(regType: String?) = Unit
+                        override fun onDiscoveryStopped(serviceType: String?) = Unit
+                        override fun onServiceLost(serviceInfo: NsdServiceInfo?) = Unit
+
+                        override fun onServiceFound(serviceInfo: NsdServiceInfo) {
+                            val key = "${serviceInfo.serviceType}:${serviceInfo.serviceName}"
+                            if (seenKeys.add(key)) {
+                                resolveQueue.trySend(serviceInfo)
+                            }
+                        }
+                    }
+                    val ok = runCatching {
+                        manager.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, listener)
+                        true
+                    }.getOrDefault(false)
+                    if (ok) activeListeners += listener
+                }
+
+                delay(durationMs)
+            } finally {
+                // Always tear down discovery listeners even if the coroutine is cancelled
+                activeListeners.forEach { listener ->
+                    runCatching { manager.stopServiceDiscovery(listener) }
+                }
+                resolveQueue.close()
+                resolverJob.cancel()
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private suspend fun resolveMdnsServiceSequentially(
+        manager: NsdManager,
+        serviceInfo: NsdServiceInfo
+    ): DiscoveredService? = withTimeoutOrNull(1_200L) {
+        suspendCancellableCoroutine { cont ->
+            try {
+                manager.resolveService(
+                    serviceInfo,
+                    object : NsdManager.ResolveListener {
+                        override fun onResolveFailed(info: NsdServiceInfo?, errorCode: Int) {
+                            if (cont.isActive) cont.resume(null)
+                        }
+
+                        override fun onServiceResolved(info: NsdServiceInfo) {
+                            val hostAddr = info.host?.hostAddress.orEmpty()
+                            val svc = DiscoveredService(
+                                name = info.serviceName.orEmpty(),
+                                protocol = "mDNS",
+                                serviceType = info.serviceType.orEmpty().trimEnd('.'),
+                                host = hostAddr,
+                                port = info.port,
+                                details = "${info.serviceName} (${info.port})"
+                            )
+                            if (cont.isActive) cont.resume(svc)
+                        }
+                    }
+                )
+            } catch (_: Throwable) {
+                if (cont.isActive) cont.resume(null)
+            }
         }
     }
 }

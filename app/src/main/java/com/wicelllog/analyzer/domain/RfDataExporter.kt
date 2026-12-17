@@ -65,13 +65,18 @@ object RfDataExporter {
         writer.append("""{"app":"WiCellLog","exportedAt":"${isoFormatter.format(Instant.now())}","sampleCount":${samples.size},"towerCount":${towers.size},"samples":[""")
         samples.forEachIndexed { idx, s ->
             if (idx > 0) writer.append(",")
+            val latJson = s.latitude?.takeIf { it.isFinite() }?.toString() ?: "null"
+            val lonJson = s.longitude?.takeIf { it.isFinite() }?.toString() ?: "null"
             writer.append(
-                """{"timestampMs":${s.timestampMs},"wifiSsid":${jsonStr(s.wifiSsid)},"wifiRssiDbm":${s.wifiRssiDbm ?: "null"},"wifiFreqMhz":${s.wifiFreqMhz ?: "null"},"cellGen":${jsonStr(s.cellGeneration)},"cellBand":${jsonStr(s.cellBand)},"cellCi":${s.cellCi ?: "null"},"cellRsrpDbm":${s.cellRsrpDbm ?: "null"},"cellSinrDb":${s.cellSinrDb ?: "null"},"lat":${s.latitude ?: "null"},"lon":${s.longitude ?: "null"}}"""
+                """{"timestampMs":${s.timestampMs},"wifiSsid":${jsonStr(s.wifiSsid)},"wifiRssiDbm":${s.wifiRssiDbm ?: "null"},"wifiFreqMhz":${s.wifiFreqMhz ?: "null"},"cellGen":${jsonStr(s.cellGeneration)},"cellBand":${jsonStr(s.cellBand)},"cellCi":${s.cellCi ?: "null"},"cellRsrpDbm":${s.cellRsrpDbm ?: "null"},"cellSinrDb":${s.cellSinrDb ?: "null"},"lat":$latJson,"lon":$lonJson}"""
             )
         }
         writer.append("""],"towers":[""")
-        towers.forEachIndexed { idx, t ->
-            if (idx > 0) writer.append(",")
+        var firstTower = true
+        towers.forEach { t ->
+            if (!t.latitude.isFinite() || !t.longitude.isFinite()) return@forEach
+            if (!firstTower) writer.append(",")
+            firstTower = false
             writer.append(
                 """{"towerKey":${jsonStr(t.towerKey)},"radio":${jsonStr(t.radio)},"mcc":${t.mcc},"mnc":${t.mnc},"lac":${t.lacOrTac},"cellId":${t.cellId},"lat":${t.latitude},"lon":${t.longitude},"rangeMeters":${t.rangeMeters},"source":${jsonStr(t.source)}}"""
             )
@@ -89,8 +94,8 @@ object RfDataExporter {
         var first = true
 
         for (s in samples) {
-            val lat = s.latitude ?: continue
-            val lon = s.longitude ?: continue
+            val lat = s.latitude?.takeIf { it.isFinite() } ?: continue
+            val lon = s.longitude?.takeIf { it.isFinite() } ?: continue
             if (!first) writer.append(",")
             first = false
             val signal = s.cellRsrpDbm ?: s.wifiRssiDbm ?: -120
@@ -100,6 +105,7 @@ object RfDataExporter {
         }
 
         for (t in towers) {
+            if (!t.latitude.isFinite() || !t.longitude.isFinite()) continue
             if (!first) writer.append(",")
             first = false
             writer.append(
@@ -127,7 +133,11 @@ object RfDataExporter {
         writer.appendLine("""  <Style id="towerPin"><IconStyle><color>fff8bd38</color><scale>1.2</scale></IconStyle></Style>""")
         writer.appendLine("""  <Style id="rfTrack"><LineStyle><color>ff9de52e</color><width>3</width></LineStyle></Style>""")
 
-        val geoSamples = samples.filter { it.latitude != null && it.longitude != null }
+        val geoSamples = samples.filter {
+            val lat = it.latitude
+            val lon = it.longitude
+            lat != null && lon != null && lat.isFinite() && lon.isFinite()
+        }
         if (geoSamples.size >= 2) {
             writer.appendLine("  <Placemark>")
             writer.appendLine("    <name>RF Drive-Test Track</name>")
@@ -158,6 +168,7 @@ object RfDataExporter {
         }
 
         for (t in towers) {
+            if (!t.latitude.isFinite() || !t.longitude.isFinite()) continue
             writer.appendLine("  <Placemark>")
             writer.appendLine("    <name>${xmlEscape("Tower ${t.radio} CI ${t.cellId}")}</name>")
             writer.appendLine("    <description>${xmlEscape("MCC/MNC ${t.mcc}/${t.mnc} LAC ${t.lacOrTac} Range ${t.rangeMeters}m (${t.source})")}</description>")
@@ -178,7 +189,7 @@ object RfDataExporter {
     }
 
     private fun csvEscape(value: String): String {
-        if (value.contains(",") || value.contains("\"") || value.contains("\n")) {
+        if (value.contains(",") || value.contains("\"") || value.contains("\n") || value.contains("\r")) {
             return "\"${value.replace("\"", "\"\"")}\""
         }
         return value
@@ -186,12 +197,26 @@ object RfDataExporter {
 
     private fun jsonStr(value: String?): String {
         if (value == null) return "null"
-        val escaped = value
-            .replace("\\", "\\\\")
-            .replace("\"", "\\\"")
-            .replace("\n", "\\n")
-            .replace("\r", "\\r")
-        return "\"$escaped\""
+        val sb = StringBuilder(value.length + 2)
+        sb.append('"')
+        for (ch in value) {
+            when (ch) {
+                '\\' -> sb.append("\\\\")
+                '"' -> sb.append("\\\"")
+                '\n' -> sb.append("\\n")
+                '\r' -> sb.append("\\r")
+                '\t' -> sb.append("\\t")
+                '\b' -> sb.append("\\b")
+                '\u000C' -> sb.append("\\f")
+                else -> if (ch.code < 0x20) {
+                    sb.append("\\u%04x".format(java.util.Locale.US, ch.code))
+                } else {
+                    sb.append(ch)
+                }
+            }
+        }
+        sb.append('"')
+        return sb.toString()
     }
 
     private fun xmlEscape(value: String): String = value

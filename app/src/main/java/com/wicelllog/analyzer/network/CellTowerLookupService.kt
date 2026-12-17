@@ -12,11 +12,14 @@ import com.wicelllog.analyzer.domain.CellTowerTriangulator
 import com.wicelllog.analyzer.domain.SignalGeoObservation
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.io.BufferedInputStream
 import java.io.BufferedReader
 import java.io.InputStream
 import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.ConcurrentHashMap
+import java.util.zip.GZIPInputStream
 
 /**
  * 4-Tier Cell Tower Location Engine:
@@ -26,6 +29,13 @@ import java.net.URL
  * 4. On-device RF Weighted Signal Centroid + Timing Advance estimation
  */
 class CellTowerLookupService(private val dao: WiCellDao) {
+
+    // Per-cell negative-cache cooldown so unresolved towers do not hammer BeaconDB / OpenCelliD every 3s
+    private val failedOnlineLookupAtMs = ConcurrentHashMap<String, Long>()
+
+    companion object {
+        private const val ONLINE_RETRY_COOLDOWN_MS = 5 * 60_000L
+    }
 
     suspend fun recordObservation(cell: CellTowerSnapshot, geo: DeviceGeoPoint?) {
         if (geo == null || cell.ci <= 0L || cell.mcc <= 0) return
@@ -59,22 +69,33 @@ class CellTowerLookupService(private val dao: WiCellDao) {
             return@withContext cached.toDomain()
         }
 
-        // Tier 2: BeaconDB keyless API (privacy-friendly successor to Mozilla Location Services)
-        if (allowBeaconDb) {
-            val beaconResult = queryBeaconDb(cell)
-            if (beaconResult != null) {
-                dao.upsertTower(beaconResult.toEntity())
-                return@withContext beaconResult
-            }
-        }
+        // Tier 2 & 3: Online lookups (skipped during 5-minute negative-cache cooldown unless manually forced)
+        val now = System.currentTimeMillis()
+        val lastFail = failedOnlineLookupAtMs[cell.towerKey]
+        val canQueryOnline = forceRefreshOnline || lastFail == null || (now - lastFail) >= ONLINE_RETRY_COOLDOWN_MS
 
-        // Tier 3: Optional OpenCelliD API if key provided
-        if (openCellIdApiKey.isNotBlank()) {
-            val ocidResult = queryOpenCellIdApi(cell, openCellIdApiKey)
-            if (ocidResult != null) {
-                dao.upsertTower(ocidResult.toEntity())
-                return@withContext ocidResult
+        if (canQueryOnline && (allowBeaconDb || openCellIdApiKey.isNotBlank())) {
+            // Tier 2: BeaconDB keyless API (privacy-friendly successor to Mozilla Location Services)
+            if (allowBeaconDb) {
+                val beaconResult = queryBeaconDb(cell)
+                if (beaconResult != null) {
+                    failedOnlineLookupAtMs.remove(cell.towerKey)
+                    dao.upsertTower(beaconResult.toEntity())
+                    return@withContext beaconResult
+                }
             }
+
+            // Tier 3: Optional OpenCelliD API if key provided
+            if (openCellIdApiKey.isNotBlank()) {
+                val ocidResult = queryOpenCellIdApi(cell, openCellIdApiKey)
+                if (ocidResult != null) {
+                    failedOnlineLookupAtMs.remove(cell.towerKey)
+                    dao.upsertTower(ocidResult.toEntity())
+                    return@withContext ocidResult
+                }
+            }
+
+            failedOnlineLookupAtMs[cell.towerKey] = now
         }
 
         // Tier 4: On-Device RF Signal-Weighted Triangulation from collected GPS observations
@@ -106,8 +127,8 @@ class CellTowerLookupService(private val dao: WiCellDao) {
     }
 
     /**
-     * Streams an OpenCelliD CSV file (country dump or area export) into local Room DB in batches.
-     * Returns count of successfully imported tower records.
+     * Streams an OpenCelliD CSV or gzipped `.csv.gz` file (country dump or area export)
+     * into local Room DB in batches. Returns count of successfully imported tower records.
      */
     suspend fun importOpenCellIdCsv(
         inputStream: InputStream,
@@ -116,7 +137,17 @@ class CellTowerLookupService(private val dao: WiCellDao) {
     ): Int = withContext(Dispatchers.IO) {
         var imported = 0
         val batch = ArrayList<CellTowerEntity>(500)
-        BufferedReader(InputStreamReader(inputStream)).use { reader ->
+        val buffered = BufferedInputStream(inputStream)
+        buffered.mark(2)
+        val b0 = buffered.read()
+        val b1 = buffered.read()
+        buffered.reset()
+        val effectiveStream: InputStream = if (b0 == 0x1F && b1 == 0x8B) {
+            GZIPInputStream(buffered)
+        } else {
+            buffered
+        }
+        BufferedReader(InputStreamReader(effectiveStream, Charsets.UTF_8)).use { reader ->
             while (imported < maxRecords) {
                 val line = reader.readLine() ?: break
                 val parsed = CellTowerTriangulator.parseOpenCellIdCsvLine(line) ?: continue
@@ -208,8 +239,9 @@ class CellTowerLookupService(private val dao: WiCellDao) {
     private fun radioCode(gen: CellGeneration): String = when (gen) {
         CellGeneration.GSM_2G -> "GSM"
         CellGeneration.WCDMA_3G -> "UMTS"
-        CellGeneration.LTE_4G -> "LTE"
-        CellGeneration.NR_5G_SA, CellGeneration.NR_5G_NSA -> "NR"
+        // 5G NSA serving cell identity (ECI + TAC) comes from the LTE anchor cell
+        CellGeneration.LTE_4G, CellGeneration.NR_5G_NSA -> "LTE"
+        CellGeneration.NR_5G_SA -> "NR"
         CellGeneration.UNKNOWN -> "LTE"
     }
 

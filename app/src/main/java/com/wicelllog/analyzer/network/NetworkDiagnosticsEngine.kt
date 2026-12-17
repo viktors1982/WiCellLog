@@ -24,6 +24,8 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URL
+import java.util.Locale
+import java.util.concurrent.ThreadLocalRandom
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
@@ -42,6 +44,7 @@ class NetworkDiagnosticsEngine {
     private var prevTxBytes: Long = -1L
     private var prevTrafficTimeMs: Long = 0L
 
+    @Synchronized
     fun sampleThroughput(): ThroughputPoint {
         val now = System.currentTimeMillis()
         val rx = TrafficStats.getTotalRxBytes()
@@ -142,27 +145,32 @@ class NetworkDiagnosticsEngine {
 
     suspend fun pingOnce(target: String, seq: Int, timeoutMs: Int = 1500): PingSample =
         withContext(Dispatchers.IO) {
-            val startNs = System.nanoTime()
-            val ok = runCatching {
-                val addr = InetAddress.getByName(target.trim())
-                if (addr.isReachable(timeoutMs)) {
+            val addr = runCatching { InetAddress.getByName(target.trim()) }.getOrNull()
+                ?: return@withContext PingSample(sequence = seq, success = false, rttMs = null)
+
+            // Time ICMP independently from DNS resolution
+            val icmpStartNs = System.nanoTime()
+            val icmpOk = runCatching { addr.isReachable(timeoutMs) }.getOrDefault(false)
+            if (icmpOk) {
+                val rttMs = ((System.nanoTime() - icmpStartNs) / 1_000_000.0).coerceAtLeast(0.1)
+                return@withContext PingSample(sequence = seq, success = true, rttMs = rttMs)
+            }
+
+            // Fallback TCP handshake probe timed individually per port so ICMP timeout is never added to RTT
+            val tcpTimeout = (timeoutMs / 2).coerceAtLeast(300)
+            for (port in listOf(443, 80, 53)) {
+                val tcpStartNs = System.nanoTime()
+                val tcpOk = runCatching {
+                    Socket().use { it.connect(InetSocketAddress(addr, port), tcpTimeout) }
                     true
-                } else {
-                    // Fallback TCP handshake probe on 443 or 80 or 53 when ICMP is filtered
-                    listOf(443, 80, 53).any { port ->
-                        runCatching {
-                            Socket().use { it.connect(InetSocketAddress(addr, port), timeoutMs / 2) }
-                            true
-                        }.getOrDefault(false)
-                    }
+                }.getOrDefault(false)
+                if (tcpOk) {
+                    val rttMs = ((System.nanoTime() - tcpStartNs) / 1_000_000.0).coerceAtLeast(0.1)
+                    return@withContext PingSample(sequence = seq, success = true, rttMs = rttMs)
                 }
-            }.getOrDefault(false)
-            val rttMs = (System.nanoTime() - startNs) / 1_000_000.0
-            PingSample(
-                sequence = seq,
-                success = ok,
-                rttMs = if (ok) rttMs else null
-            )
+            }
+
+            PingSample(sequence = seq, success = false, rttMs = null)
         }
 
     /**
@@ -181,12 +189,12 @@ class NetworkDiagnosticsEngine {
             val wanAvg = wanSamples.mapNotNull { it.rttMs }.takeIf { it.isNotEmpty() }?.average()
 
             val (verdict, isLocal) = when {
-                gatewayIp.isBlank() -> "No Wi-Fi Gateway — measuring direct cellular WAN (${wanAvg?.let { "%.1f ms".format(it) } ?: "unreachable"})" to false
+                gatewayIp.isBlank() -> "No Wi-Fi Gateway — measuring direct cellular WAN (${wanAvg?.let { "%.1f ms".format(Locale.US, it) } ?: "unreachable"})" to false
                 gwAvg == null -> "Local router unreachable — check Wi-Fi link or AP congestion" to true
-                wanAvg == null -> "Router responds (${"%.1f".format(gwAvg)} ms) but WAN is down — ISP / modem issue" to false
-                gwAvg > 25.0 && gwAvg > wanAvg * 0.45 -> "High local Wi-Fi latency (${"%.1f".format(gwAvg)} ms to router) — Wi-Fi interference / weak signal" to true
-                wanAvg - gwAvg > 60.0 -> "Clean Wi-Fi (${"%.1f".format(gwAvg)} ms), slow WAN (${"%.1f".format(wanAvg)} ms) — ISP / backhaul lag" to false
-                else -> "Healthy path: Local ${"%.1f".format(gwAvg)} ms • WAN ${"%.1f".format(wanAvg)} ms" to false
+                wanAvg == null -> "Router responds (${"%.1f".format(Locale.US, gwAvg)} ms) but WAN is down — ISP / modem issue" to false
+                gwAvg > 25.0 && gwAvg > wanAvg * 0.45 -> "High local Wi-Fi latency (${"%.1f".format(Locale.US, gwAvg)} ms to router) — Wi-Fi interference / weak signal" to true
+                wanAvg - gwAvg > 60.0 -> "Clean Wi-Fi (${"%.1f".format(Locale.US, gwAvg)} ms), slow WAN (${"%.1f".format(Locale.US, wanAvg)} ms) — ISP / backhaul lag" to false
+                else -> "Healthy path: Local ${"%.1f".format(Locale.US, gwAvg)} ms • WAN ${"%.1f".format(Locale.US, wanAvg)} ms" to false
             }
 
             BottleneckResult(
@@ -246,15 +254,20 @@ class NetworkDiagnosticsEngine {
 
     private fun queryUdpDnsARecord(dnsServerIp: String, domain: String, timeoutMs: Int): String? =
         runCatching {
+            val labels = domain.trim().trimEnd('.').split(".").filter { it.isNotEmpty() }
+            if (labels.isEmpty() || labels.any { it.toByteArray(Charsets.US_ASCII).size !in 1..63 }) {
+                return null
+            }
+            val txId = ThreadLocalRandom.current().nextInt(1, 0xFFFF)
             val baos = ByteArrayOutputStream()
             val dos = DataOutputStream(baos)
-            dos.writeShort(0x4242) // Tx ID
+            dos.writeShort(txId)   // Random Tx ID
             dos.writeShort(0x0100) // Standard query, RD=1
             dos.writeShort(1)      // QDCOUNT=1
             dos.writeShort(0)      // ANCOUNT
             dos.writeShort(0)      // NSCOUNT
             dos.writeShort(0)      // ARCOUNT
-            for (label in domain.split(".")) {
+            for (label in labels) {
                 val bytes = label.toByteArray(Charsets.US_ASCII)
                 dos.writeByte(bytes.size)
                 dos.write(bytes)
@@ -271,39 +284,54 @@ class NetworkDiagnosticsEngine {
                 val respBuf = ByteArray(512)
                 val respPacket = DatagramPacket(respBuf, respBuf.size)
                 socket.receive(respPacket)
-                extractFirstIpv4FromDnsResponse(respPacket.data, respPacket.length)
+                extractFirstIpv4FromDnsResponse(respPacket.data, respPacket.length, expectedTxId = txId)
             }
         }.getOrNull()
 
-    private fun extractFirstIpv4FromDnsResponse(data: ByteArray, length: Int): String? {
+    /**
+     * Parses a wire-format RFC 1035 DNS response and extracts the first IPv4 (TYPE A) answer record.
+     * Supports full label sequences, compression pointers (0xC0xx), and mixed label+pointer names.
+     */
+    internal fun extractFirstIpv4FromDnsResponse(
+        data: ByteArray,
+        length: Int,
+        expectedTxId: Int? = null
+    ): String? {
         if (length < 12) return null
+        if (expectedTxId != null) {
+            val respTxId = ((data[0].toInt() and 0xFF) shl 8) or (data[1].toInt() and 0xFF)
+            if (respTxId != expectedTxId) return null
+        }
+        val qdCount = ((data[4].toInt() and 0xFF) shl 8) or (data[5].toInt() and 0xFF)
         val anCount = ((data[6].toInt() and 0xFF) shl 8) or (data[7].toInt() and 0xFF)
         if (anCount <= 0) return null
 
-        // Skip header (12 bytes) + Question section
-        var pos = 12
-        while (pos < length) {
-            val len = data[pos].toInt() and 0xFF
-            pos++
-            if (len == 0) break
-            pos += len
+        fun skipDnsName(startPos: Int): Int {
+            var pos = startPos
+            var safety = 0
+            while (pos < length && safety < 128) {
+                safety++
+                val len = data[pos].toInt() and 0xFF
+                if (len == 0) return pos + 1
+                if ((len and 0xC0) == 0xC0) {
+                    return if (pos + 2 <= length) pos + 2 else length
+                }
+                pos += 1 + len
+            }
+            return length
         }
-        pos += 4 // QTYPE + QCLASS
+
+        var pos = 12
+        for (q in 0 until qdCount) {
+            pos = skipDnsName(pos)
+            pos += 4 // QTYPE + QCLASS
+            if (pos > length) return null
+        }
 
         // Parse answer records looking for TYPE A (1) with RDLENGTH 4
         for (i in 0 until anCount) {
-            if (pos + 12 > length) break
-            // Name (either pointer 0xC0xx or labels)
-            if ((data[pos].toInt() and 0xC0) == 0xC0) {
-                pos += 2
-            } else {
-                while (pos < length) {
-                    val len = data[pos].toInt() and 0xFF
-                    pos++
-                    if (len == 0) break
-                    pos += len
-                }
-            }
+            if (pos >= length) break
+            pos = skipDnsName(pos)
             if (pos + 10 > length) break
             val type = ((data[pos].toInt() and 0xFF) shl 8) or (data[pos + 1].toInt() and 0xFF)
             val rdLength = ((data[pos + 8].toInt() and 0xFF) shl 8) or (data[pos + 9].toInt() and 0xFF)
@@ -344,8 +372,16 @@ class NetworkDiagnosticsEngine {
                 readTimeout = 5_000
                 setRequestProperty("User-Agent", "WiCellLog/1.0")
             }
+            if (conn.responseCode !in 200..299) {
+                conn.disconnect()
+                return@runCatching PublicIpInfo("", error = "HTTP ${conn.responseCode}")
+            }
             val body = conn.inputStream.bufferedReader().use { it.readText() }
             conn.disconnect()
+            if (Regex(""""success"\s*:\s*false""").containsMatchIn(body)) {
+                val msg = Regex(""""message"\s*:\s*"([^"]+)"""").find(body)?.groupValues?.get(1) ?: "Lookup rejected"
+                return@runCatching PublicIpInfo("", error = msg)
+            }
             val ip = Regex(""""ip"\s*:\s*"([^"]+)"""").find(body)?.groupValues?.get(1).orEmpty()
             val country = Regex(""""country"\s*:\s*"([^"]+)"""").find(body)?.groupValues?.get(1).orEmpty()
             val city = Regex(""""city"\s*:\s*"([^"]+)"""").find(body)?.groupValues?.get(1).orEmpty()

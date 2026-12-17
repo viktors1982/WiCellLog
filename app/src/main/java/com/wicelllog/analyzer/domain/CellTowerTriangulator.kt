@@ -86,17 +86,18 @@ object CellTowerTriangulator {
     }
 
     /**
-     * Converts 3GPP Timing Advance (TA) into estimated propagation distance in meters:
-     * - LTE (TS 36.213): 1 TA unit = 16 Ts ≈ 78.12 m (max 1282 ≈ 100 km)
-     * - GSM (TS 45.010): 1 TA unit = 1 bit period ≈ 553.85 m (max 63 ≈ 35 km)
-     * - 5G NR (TS 38.213, μ=1 30 kHz SCS typical sub-6): 1 TA unit ≈ 39.06 m
+     * Converts Timing Advance (TA) into estimated propagation distance in meters:
+     * - LTE / 5G NSA LTE anchor (3GPP TS 36.213): 1 TA unit = 16 Ts ≈ 78.12 m (range 0..1282 ≈ 100 km)
+     * - GSM (3GPP TS 45.010): 1 TA unit = 1 bit period ≈ 553.85 m (range 0..63 ≈ 35 km)
+     * - 5G NR SA (Android API 34+ CellSignalStrengthNr.getTimingAdvanceMicros):
+     *   one-way propagation delay in microseconds (µs, range 0..1282); 1 µs ≈ 299.79 m (speed of light)
      */
     fun estimateDistanceFromTimingAdvance(generation: CellGeneration, ta: Int?): Double? {
         if (ta == null || ta < 0 || ta == Int.MAX_VALUE) return null
         return when (generation) {
-            CellGeneration.LTE_4G -> if (ta <= 1282) (ta + 0.5) * 78.12 else null
+            CellGeneration.LTE_4G, CellGeneration.NR_5G_NSA -> if (ta <= 1282) (ta + 0.5) * 78.12 else null
             CellGeneration.GSM_2G -> if (ta <= 63) (ta + 0.5) * 553.85 else null
-            CellGeneration.NR_5G_SA, CellGeneration.NR_5G_NSA -> if (ta <= 3846) (ta + 0.5) * 39.06 else null
+            CellGeneration.NR_5G_SA -> if (ta <= 1282) (ta + 0.5) * 299.792 else null
             else -> null
         }
     }
@@ -143,10 +144,10 @@ object CellTowerTriangulator {
         val maxSpread = valid.maxOfOrNull {
             haversineDistanceMeters(estLat, estLon, it.latitude, it.longitude)
         } ?: 0.0
-        val gen = when (radio.uppercase()) {
-            "LTE" -> CellGeneration.LTE_4G
-            "GSM" -> CellGeneration.GSM_2G
-            "NR", "5G" -> CellGeneration.NR_5G_SA
+        val gen = when (radio.trim().uppercase()) {
+            "LTE", "4G LTE", "5G NSA" -> CellGeneration.LTE_4G
+            "GSM", "2G" -> CellGeneration.GSM_2G
+            "NR", "5G", "5G SA" -> CellGeneration.NR_5G_SA
             else -> CellGeneration.UNKNOWN
         }
         val taEstimate = valid.mapNotNull { estimateDistanceFromTimingAdvance(gen, it.timingAdvance) }
@@ -173,19 +174,22 @@ object CellTowerTriangulator {
 
     /**
      * Builds an Ichnaea / BeaconDB compatible JSON body for `POST https://api.beacondb.net/v1/geolocate`.
+     * Note: Android 5G NSA serving cells are reported as LTE anchor cells (28-bit ECI + LTE TAC),
+     * so they must be queried with `"radioType":"lte"` while true 5G SA uses `"radioType":"nr"`.
      */
     fun buildBeaconDbRequestJson(cell: CellTowerSnapshot): String? {
         if (cell.mcc <= 0 || cell.mnc < 0 || cell.ci <= 0L) return null
         val radioType = when (cell.generation) {
             CellGeneration.GSM_2G -> "gsm"
             CellGeneration.WCDMA_3G -> "wcdma"
-            CellGeneration.LTE_4G -> "lte"
-            CellGeneration.NR_5G_SA, CellGeneration.NR_5G_NSA -> "nr"
+            CellGeneration.LTE_4G, CellGeneration.NR_5G_NSA -> "lte"
+            CellGeneration.NR_5G_SA -> "nr"
             CellGeneration.UNKNOWN -> return null
         }
+        val lacPart = cell.tacOrLac.takeIf { it > 0 }?.let { ""","locationAreaCode":$it""" } ?: ""
         val signalPart = cell.primarySignalDbm.takeIf { it > -140 }?.let { ""","signalStrength":$it""" } ?: ""
         val pscPart = cell.pciOrPsc.takeIf { it >= 0 }?.let { ""","psc":$it""" } ?: ""
-        return """{"cellTowers":[{"radioType":"$radioType","mobileCountryCode":${cell.mcc},"mobileNetworkCode":${cell.mnc},"locationAreaCode":${cell.tacOrLac},"cellId":${cell.ci}$signalPart$pscPart}],"fallbacks":{"lacf":true,"ipf":false}}"""
+        return """{"cellTowers":[{"radioType":"$radioType","mobileCountryCode":${cell.mcc},"mobileNetworkCode":${cell.mnc}$lacPart,"cellId":${cell.ci}$signalPart$pscPart}],"fallbacks":{"lacf":false,"ipf":false}}"""
     }
 
     /**
@@ -193,13 +197,15 @@ object CellTowerTriangulator {
      * `{"location":{"lat":56.9496,"lng":24.1052},"accuracy":450.0}`
      */
     fun parseBeaconDbResponse(json: String): Triple<Double, Double, Int>? {
-        val latMatch = Regex(""""lat"\s*:\s*(-?\d+(?:\.\d+)?)""").find(json) ?: return null
-        val lngMatch = Regex(""""lng"\s*:\s*(-?\d+(?:\.\d+)?)""").find(json) ?: return null
-        val accMatch = Regex(""""accuracy"\s*:\s*(\d+(?:\.\d+)?)""").find(json)
+        val num = """(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)"""
+        val latMatch = Regex(""""lat"\s*:\s*$num""").find(json) ?: return null
+        val lngMatch = Regex(""""lng"\s*:\s*$num""").find(json) ?: return null
+        val accMatch = Regex(""""accuracy"\s*:\s*(\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)""").find(json)
 
         val lat = latMatch.groupValues[1].toDoubleOrNull() ?: return null
         val lng = lngMatch.groupValues[1].toDoubleOrNull() ?: return null
-        if (lat !in -90.0..90.0 || lng !in -180.0..180.0) return null
+        if (!lat.isFinite() || !lng.isFinite() || lat !in -90.0..90.0 || lng !in -180.0..180.0) return null
+        if (lat == 0.0 && lng == 0.0) return null
         val acc = accMatch?.groupValues?.get(1)?.toDoubleOrNull()?.toInt()?.coerceIn(50, 50_000) ?: 500
         return Triple(lat, lng, acc)
     }
@@ -210,13 +216,15 @@ object CellTowerTriangulator {
      */
     fun parseOpenCellIdJsonResponse(json: String): Triple<Double, Double, Int>? {
         if (json.contains(""""stat"\s*:\s*"fail"""".toRegex())) return null
-        val latMatch = Regex(""""lat"\s*:\s*"?(-?\d+(?:\.\d+)?)"?""").find(json) ?: return null
-        val lonMatch = Regex(""""lon"\s*:\s*"?(-?\d+(?:\.\d+)?)"?""").find(json) ?: return null
+        val num = """(-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?)"""
+        val latMatch = Regex(""""lat"\s*:\s*"?$num"?""").find(json) ?: return null
+        val lonMatch = Regex(""""lon"\s*:\s*"?$num"?""").find(json) ?: return null
         val rangeMatch = Regex(""""range"\s*:\s*"?(\d+(?:\.\d+)?)"?""").find(json)
 
         val lat = latMatch.groupValues[1].toDoubleOrNull() ?: return null
         val lon = lonMatch.groupValues[1].toDoubleOrNull() ?: return null
-        if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return null
+        if (!lat.isFinite() || !lon.isFinite() || lat !in -90.0..90.0 || lon !in -180.0..180.0) return null
+        if (lat == 0.0 && lon == 0.0) return null
         val range = rangeMatch?.groupValues?.get(1)?.toDoubleOrNull()?.toInt()?.coerceIn(50, 50_000) ?: 1000
         return Triple(lat, lon, range)
     }
@@ -230,32 +238,34 @@ object CellTowerTriangulator {
      */
     fun parseOpenCellIdCsvLine(line: String): CellTowerLocation? {
         val trimmed = line.trim()
-        if (trimmed.isEmpty() || trimmed.startsWith("radio", ignoreCase = true)) return null
-        val cols = trimmed.split(",")
+        if (trimmed.isEmpty()) return null
+        val cols = trimmed.split(",").map { it.trim().trim('"') }
         if (cols.size < 8) return null
+        if (cols[0].equals("radio", ignoreCase = true)) return null
 
-        val radio = cols[0].trim().uppercase()
-        val mcc = cols[1].trim().toIntOrNull() ?: return null
-        val mnc = cols[2].trim().toIntOrNull() ?: return null
-        val lac = cols[3].trim().toIntOrNull() ?: return null
-        val cid = cols[4].trim().toLongOrNull() ?: return null
+        val radio = cols[0].uppercase()
+        val mcc = cols[1].toIntOrNull() ?: return null
+        val mnc = cols[2].toIntOrNull() ?: return null
+        val lac = cols[3].toIntOrNull() ?: return null
+        val cid = cols[4].toLongOrNull() ?: return null
 
         // Bulk 14-col format has `unit` at col[5], `lon` at col[6], `lat` at col[7], `range` at col[8]
         // 8-col format has `lon` at col[5], `lat` at col[6], `range` at col[7]
         val (lon, lat, range, samples) = if (cols.size >= 9) {
-            val lonVal = cols[6].trim().toDoubleOrNull() ?: return null
-            val latVal = cols[7].trim().toDoubleOrNull() ?: return null
-            val rangeVal = cols[8].trim().toIntOrNull() ?: 1000
-            val samplesVal = cols.getOrNull(9)?.trim()?.toIntOrNull() ?: 1
+            val lonVal = cols[6].toDoubleOrNull() ?: return null
+            val latVal = cols[7].toDoubleOrNull() ?: return null
+            val rangeVal = cols[8].toIntOrNull() ?: 1000
+            val samplesVal = cols.getOrNull(9)?.toIntOrNull() ?: 1
             Quad(lonVal, latVal, rangeVal, samplesVal)
         } else {
-            val lonVal = cols[5].trim().toDoubleOrNull() ?: return null
-            val latVal = cols[6].trim().toDoubleOrNull() ?: return null
-            val rangeVal = cols[7].trim().toIntOrNull() ?: 1000
+            val lonVal = cols[5].toDoubleOrNull() ?: return null
+            val latVal = cols[6].toDoubleOrNull() ?: return null
+            val rangeVal = cols[7].toIntOrNull() ?: 1000
             Quad(lonVal, latVal, rangeVal, 1)
         }
 
-        if (lat !in -90.0..90.0 || lon !in -180.0..180.0) return null
+        if (!lat.isFinite() || !lon.isFinite() || lat !in -90.0..90.0 || lon !in -180.0..180.0) return null
+        if (lat == 0.0 && lon == 0.0) return null
         val normalizedRadio = when (radio) {
             "UMTS", "WCDMA" -> "3G"
             "LTE" -> "4G LTE"
