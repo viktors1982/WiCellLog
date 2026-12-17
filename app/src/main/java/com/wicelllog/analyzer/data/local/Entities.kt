@@ -1,0 +1,108 @@
+package com.wicelllog.analyzer.data.local
+
+import androidx.room.Entity
+import androidx.room.Index
+import androidx.room.PrimaryKey
+
+@Entity(
+    tableName = "rf_samples",
+    indices = [
+        Index(value = ["timestampMs"]),
+        Index(value = ["sessionId"])
+    ]
+)
+data class RfSampleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val sessionId: Long? = null,
+    val timestampMs: Long,
+    val wifiSsid: String? = null,
+    val wifiBssid: String? = null,
+    val wifiRssiDbm: Int? = null,
+    val wifiFreqMhz: Int? = null,
+    val wifiChannel: Int? = null,
+    val wifiLinkMbps: Int? = null,
+    val cellGeneration: String? = null,
+    val cellOperator: String? = null,
+    val cellMcc: Int? = null,
+    val cellMnc: Int? = null,
+    val cellTac: Int? = null,
+    val cellCi: Long? = null,
+    val cellPci: Int? = null,
+    val cellBand: String? = null,
+    val cellRsrpDbm: Int? = null,
+    val cellRsrqDb: Int? = null,
+    val cellSinrDb: Int? = null,
+    val cellTa: Int? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val accuracyMeters: Float? = null
+)
+
+@Entity(tableName = "log_sessions")
+data class LogSessionEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val startedAtMs: Long,
+    val endedAtMs: Long? = null,
+    val sampleCount: Int = 0,
+    val minCellRsrpDbm: Int? = null,
+    val avgCellRsrpDbm: Int? = null,
+    val minWifiRssiDbm: Int? = null,
+    val avgWifiRssiDbm: Int? = null
+)
+
+@Entity(
+    tableName = "cell_towers",
+    indices = [
+        Index(value = ["mcc", "mnc", "lacOrTac", "cellId"])
+    ]
+)
+data class CellTowerEntity(
+    @PrimaryKey val towerKey: String,
+    val radio: String,
+    val mcc: Int,
+    val mnc: Int,
+    val lacOrTac: Int,
+    val cellId: Long,
+    val latitude: Double,
+    val longitude: Double,
+    val rangeMeters: Int,
+    val source: String,
+    val sampleCount: Int,
+    val updatedAtMs: Long
+)
+
+@Entity(
+    tableName = "tower_observations",
+    indices = [Index(value = ["towerKey"])]
+)
+data class TowerObservationEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val towerKey: String,
+    val latitude: Double,
+    val longitude: Double,
+    val signalDbm: Int,
+    val timingAdvance: Int? = null,
+    val timestampMs: Long
+)
+
+@Entity(
+    tableName = "rf_events",
+    indices = [Index(value = ["timestampMs"])]
+)
+data class RfEventEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val timestampMs: Long,
+    val category: String, // CELL_HANDOFF, WIFI_ROAM, SIGNAL_DROP, GEN_CHANGE
+    val title: String,
+    val details: String
+)
+
+@Entity(tableName = "wol_targets")
+data class WolTargetEntity(
+    @PrimaryKey val macAddress: String,
+    val name: String,
+    val broadcastIp: String,
+    val port: Int = 9,
+    val lastSentMs: Long = 0L
+)

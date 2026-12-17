@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">WiCellLog</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_live">Tiešraide</string>
+    <string name="nav_wifi">Wi-Fi</string>
+    <string name="nav_cell">Torņi</string>
+    <string name="nav_tools">Rīki</string>
+    <string name="nav_logs">Žurnāls</string>
+    <string name="nav_settings">Iestatījumi</string>
+
+    <!-- Common -->
+    <string name="refresh">Atjaunot</string>
+    <string name="scan">Skenēt</string>
+    <string name="stop">Apturēt</string>
+    <string name="start">Sākt</string>
+    <string name="save">Saglabāt</string>
+    <string name="cancel">Atcelt</string>
+    <string name="clear">Notīrīt</string>
+    <string name="export">Eksportēt</string>
+    <string name="import_label">Importēt</string>
+    <string name="grant_permissions">Piešķirt atļaujas</string>
+    <string name="permission_needed_title">Nepieciešamas atrašanās vietas un tālruņa atļaujas</string>
+    <string name="permission_needed_desc">Android prasa precīzas atrašanās vietas un tālruņa stāvokļa atļaujas, lai nolasītu Wi-Fi SSID/BSSID, apkārtējos piekļuves punktus, 5G/LTE torņu ID un parādītu tos kartē.</string>
+    <string name="not_connected">Nav savienots</string>
+    <string name="unknown">Nezināms</string>
+    <string name="none">Nav</string>
+
+    <!-- Live Dashboard -->
+    <string name="live_title">Reāllaika RF monitors</string>
+    <string name="live_wifi_card">Wi-Fi savienojums</string>
+    <string name="live_cell_card">Mobilais tīkls</string>
+    <string name="live_waveform_title">Signāla līkne (dBm)</string>
+    <string name="live_throughput_title">Caurlaidība un aiztures avots</string>
+    <string name="live_lag_check">Pārbaudīt lokālo pret WAN aizturi</string>
+    <string name="live_drive_test_start">Sākt Drive-Test žurnālu</string>
+    <string name="live_drive_test_stop">Apturēt žurnālu</string>
+    <string name="live_hud_toggle">Peldošais RF HUD</string>
+    <string name="live_recent_events">Pēdējie RF notikumi</string>
+
+    <!-- Wi-Fi Analyzer -->
+    <string name="wifi_tab_spectrum">Spektrs</string>
+    <string name="wifi_tab_networks">Tīkli</string>
+    <string name="wifi_tab_security">Drošība</string>
+    <string name="wifi_tab_walk">Mērījumi</string>
+    <string name="wifi_scan_now">Skenēt Wi-Fi</string>
+    <string name="wifi_throttle_note">Android ierobežo Wi-Fi skenēšanu līdz 4 reizēm 2 minūtēs. Atlicis: %1$d</string>
+    <string name="wifi_best_channels">Ieteicamie kanāli</string>
+    <string name="wifi_search_hint">Meklēt SSID, BSSID, ražotāju…</string>
+    <string name="wifi_mesh_groups">Mesh / vairāku AP grupas</string>
+    <string name="wifi_security_summary">Drošības un Rogue AP audits</string>
+    <string name="wifi_walk_add_spot">Atzīmēt telpu / punktu</string>
+    <string name="wifi_walk_spot_hint">Punkta nosaukums (piem., Viesistaba)</string>
+
+    <!-- Cell & Map -->
+    <string name="cell_tab_map">Torņu karte</string>
+    <string name="cell_tab_radio">Radio un šūnas</string>
+    <string name="cell_tab_db">Torņu DB</string>
+    <string name="cell_lookup_tower">Noteikt torni</string>
+    <string name="cell_serving_cell">Aktīvā šūna</string>
+    <string name="cell_neighbor_cells">Kaimiņu un papildu šūnas</string>
+    <string name="cell_sim_selector">SIM karte</string>
+    <string name="cell_map_legend">Zils: Ierīce • Zaļš: Aktīvais tornis • Riņķis: TA rādiuss • Līnija: RSRP</string>
+    <string name="cell_tower_bearing">Azimuts %1$d° (%2$s) • %3$s</string>
+    <string name="cell_tower_unresolved">Torņa koordinātas vēl nav noteiktas. Ieslēdz BeaconDB meklēšanu, importē OpenCelliD CSV vai pārvietojies triangulācijai.</string>
+    <string name="cell_import_csv">Importēt OpenCelliD CSV</string>
+
+    <!-- Network Tools -->
+    <string name="tools_tab_lan">LAN skeneris</string>
+    <string name="tools_tab_ports">Porti</string>
+    <string name="tools_tab_services">mDNS/UPnP</string>
+    <string name="tools_tab_ping">Ping un DNS</string>
+    <string name="tools_tab_utils">WoL un CIDR</string>
+    <string name="tools_scan_lan">Skenēt apakštīklu</string>
+    <string name="tools_port_scan_start">Skenēt portus</string>
+    <string name="tools_port_target_hint">Mērķa IP vai adrese</string>
+    <string name="tools_discover_services">Meklēt mDNS un SSDP</string>
+    <string name="tools_ping_start">Sākt Ping</string>
+    <string name="tools_dns_race">DNS ātruma tests</string>
+    <string name="tools_wol_send">Sūtīt Magic Packet</string>
+    <string name="tools_cidr_calc">Aprēķināt apakštīklu</string>
+    <string name="tools_public_ip_check">Pārbaudīt publisko IP</string>
+
+    <!-- Logs & Export -->
+    <string name="logs_title">Drive-Test žurnāli un eksports</string>
+    <string name="logs_sessions">Ierakstītās sesijas</string>
+    <string name="logs_events">RF pārslēgšanās notikumi</string>
+    <string name="logs_export_csv">Eksportēt CSV</string>
+    <string name="logs_export_json">Eksportēt JSON</string>
+    <string name="logs_export_geojson">Eksportēt GeoJSON</string>
+    <string name="logs_export_kml">Eksportēt Google Earth KML</string>
+    <string name="logs_no_sessions">Vēl nav ierakstītu sesiju. Sāc Drive-Test žurnālu sadaļā Tiešraide.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Iestatījumi</string>
+    <string name="settings_appearance">Izskats un valoda</string>
+    <string name="settings_theme">Tēma</string>
+    <string name="settings_theme_system">Sistēmas (Material You)</string>
+    <string name="settings_theme_dark">Tumšā</string>
+    <string name="settings_theme_oled">OLED melnā</string>
+    <string name="settings_theme_light">Gaišā</string>
+    <string name="settings_language">Valoda</string>
+    <string name="settings_lang_system">Sistēmas noklusējums</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_lang_lv">Latviešu</string>
+    <string name="settings_telemetry">Telemetrija un žurnāli</string>
+    <string name="settings_interval">Mērījumu intervāls</string>
+    <string name="settings_signal_alert">Vāja signāla brīdinājums</string>
+    <string name="settings_retention">Žurnālu glabāšana (dienas)</string>
+    <string name="settings_hud_section">Peldošais RF HUD</string>
+    <string name="settings_hud_enable">Ieslēgt peldošo RF HUD</string>
+    <string name="settings_hud_clickthrough">Caurklikšķināms HUD</string>
+    <string name="settings_tower_section">Mobilo torņu lokācija</string>
+    <string name="settings_beacondb">BeaconDB tiešsaistes meklēšana</string>
+    <string name="settings_beacondb_desc">Privātumu cienoša atvērtā torņu API (nav nepieciešama API atslēga)</string>
+    <string name="settings_opencellid_key">OpenCelliD API atslēga (pēc izvēles)</string>
+    <string name="settings_import_csv_desc" formatted="false">Importē bezsaistes valsts CSV no opencellid.org darbam 100% bezsaistē</string>
+    <string name="settings_permissions">Sistēmas atļaujas</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_monitor">Reāllaika RF telemetrija</string>
+    <string name="notif_channel_alerts">RF signāla brīdinājumi</string>
+    <string name="notif_monitor_title">WiCellLog darbojas</string>
+    <string name="notif_action_stop">Apturēt</string>
+    <string name="notif_action_hide_hud">Paslēpt HUD</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_skip">Izlaist</string>
+    <string name="onboarding_next">Tālāk</string>
+    <string name="onboarding_finish">Sākt analīzi</string>
+    <string name="onboarding_step1_title">Wi-Fi 6E/7 un 5G NR analizators</string>
+    <string name="onboarding_step1_desc">Analizē 2.4/5/6 GHz Wi-Fi spektru, atrodi brīvākos kanālus, pārbaudi WPA3/Rogue AP drošību un dekodē 5G SA/NSA un LTE frekvenču joslas bez reklāmām.</string>
+    <string name="onboarding_step2_title">Torņu karte un LAN rīkkopa</string>
+    <string name="onboarding_step2_desc">Parādi mobilos torņus OpenStreetMap kartē ar BeaconDB, bezsaistes OpenCelliD CSV un RF triangulāciju — plus LAN skeneris, portu skeneris, mDNS/UPnP, Ping, DNS tests un WoL.</string>
+    <string name="onboarding_step3_title">Privātums un atļaujas</string>
+    <string name="onboarding_step3_desc">Visi žurnāli tiek glabāti lokāli tavā ierīcē. Piešķir atrašanās vietas un tālruņa atļaujas, lai Android ļautu nolasīt Wi-Fi SSID un mobilo torņu ID.</string>
+</resources>

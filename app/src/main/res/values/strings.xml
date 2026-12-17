@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">WiCellLog</string>
+
+    <!-- Bottom Navigation -->
+    <string name="nav_live">Live</string>
+    <string name="nav_wifi">Wi-Fi</string>
+    <string name="nav_cell">Cell &amp; Map</string>
+    <string name="nav_tools">Tools</string>
+    <string name="nav_logs">Logs</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Common -->
+    <string name="refresh">Refresh</string>
+    <string name="scan">Scan</string>
+    <string name="stop">Stop</string>
+    <string name="start">Start</string>
+    <string name="save">Save</string>
+    <string name="cancel">Cancel</string>
+    <string name="clear">Clear</string>
+    <string name="export">Export</string>
+    <string name="import_label">Import</string>
+    <string name="grant_permissions">Grant Permissions</string>
+    <string name="permission_needed_title">Location &amp; Phone Permissions Required</string>
+    <string name="permission_needed_desc">Android requires Fine Location and Phone State permissions to inspect Wi-Fi SSID/BSSID, nearby access points, 5G/LTE cell IDs, and map cell towers.</string>
+    <string name="not_connected">Not Connected</string>
+    <string name="unknown">Unknown</string>
+    <string name="none">None</string>
+
+    <!-- Live Dashboard -->
+    <string name="live_title">Live RF Monitor</string>
+    <string name="live_wifi_card">Wi-Fi Link</string>
+    <string name="live_cell_card">Cellular Radio</string>
+    <string name="live_waveform_title">Signal Timeline (dBm)</string>
+    <string name="live_throughput_title">Live Throughput &amp; Bottleneck</string>
+    <string name="live_lag_check">Check Local vs WAN Lag</string>
+    <string name="live_drive_test_start">Start Drive-Test Log</string>
+    <string name="live_drive_test_stop">Stop Logging</string>
+    <string name="live_hud_toggle">Floating RF HUD</string>
+    <string name="live_recent_events">Recent RF Events</string>
+
+    <!-- Wi-Fi Analyzer -->
+    <string name="wifi_tab_spectrum">Spectrum</string>
+    <string name="wifi_tab_networks">APs</string>
+    <string name="wifi_tab_security">Security</string>
+    <string name="wifi_tab_walk">Walk Test</string>
+    <string name="wifi_scan_now">Scan Wi-Fi</string>
+    <string name="wifi_throttle_note">Android limits foreground Wi-Fi scans to 4 every 2 min. Remaining: %1$d</string>
+    <string name="wifi_best_channels">Recommended Channels</string>
+    <string name="wifi_search_hint">Search SSID, BSSID, vendor…</string>
+    <string name="wifi_mesh_groups">Mesh / Multi-AP Groups</string>
+    <string name="wifi_security_summary">Security &amp; Rogue AP Audit</string>
+    <string name="wifi_walk_add_spot">Mark Room / Spot</string>
+    <string name="wifi_walk_spot_hint">Spot label (e.g. Living Room)</string>
+
+    <!-- Cell & Map -->
+    <string name="cell_tab_map">Tower Map</string>
+    <string name="cell_tab_radio">Radio &amp; Cells</string>
+    <string name="cell_tab_db">Towers DB</string>
+    <string name="cell_lookup_tower">Locate Tower</string>
+    <string name="cell_serving_cell">Serving Cell</string>
+    <string name="cell_neighbor_cells">Neighbor &amp; Secondary Cells</string>
+    <string name="cell_sim_selector">SIM Slot</string>
+    <string name="cell_map_legend">Blue: Device • Green/Cyan: Serving Tower • Dashed: TA Radius • Track: RSRP</string>
+    <string name="cell_tower_bearing">Bearing %1$d° (%2$s) • %3$s</string>
+    <string name="cell_tower_unresolved">Tower location not yet resolved. Enable BeaconDB lookup, import OpenCelliD CSV, or walk/drive to triangulate.</string>
+    <string name="cell_import_csv">Import OpenCelliD CSV</string>
+
+    <!-- Network Tools -->
+    <string name="tools_tab_lan">LAN Scan</string>
+    <string name="tools_tab_ports">Ports</string>
+    <string name="tools_tab_services">mDNS/UPnP</string>
+    <string name="tools_tab_ping">Ping &amp; DNS</string>
+    <string name="tools_tab_utils">WoL &amp; CIDR</string>
+    <string name="tools_scan_lan">Scan Subnet</string>
+    <string name="tools_port_scan_start">Scan Ports</string>
+    <string name="tools_port_target_hint">Target IP or hostname</string>
+    <string name="tools_discover_services">Discover mDNS &amp; SSDP</string>
+    <string name="tools_ping_start">Start Ping</string>
+    <string name="tools_dns_race">Run DNS Benchmark</string>
+    <string name="tools_wol_send">Send Magic Packet</string>
+    <string name="tools_cidr_calc">Calculate Subnet</string>
+    <string name="tools_public_ip_check">Check Public IP (On-Demand)</string>
+
+    <!-- Logs & Export -->
+    <string name="logs_title">Drive-Test Logs &amp; Exports</string>
+    <string name="logs_sessions">Recorded Sessions</string>
+    <string name="logs_events">RF Handoff &amp; Roaming Log</string>
+    <string name="logs_export_csv">Export CSV</string>
+    <string name="logs_export_json">Export JSON</string>
+    <string name="logs_export_geojson">Export GeoJSON</string>
+    <string name="logs_export_kml">Export Google Earth KML</string>
+    <string name="logs_no_sessions">No sessions recorded yet. Start a Drive-Test log from the Live tab.</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_appearance">Appearance &amp; Language</string>
+    <string name="settings_theme">Theme</string>
+    <string name="settings_theme_system">System (Material You)</string>
+    <string name="settings_theme_dark">Dark</string>
+    <string name="settings_theme_oled">OLED Pure Black</string>
+    <string name="settings_theme_light">Light</string>
+    <string name="settings_language">Language</string>
+    <string name="settings_lang_system">System Default</string>
+    <string name="settings_lang_en">English</string>
+    <string name="settings_lang_lv">Latviešu</string>
+    <string name="settings_telemetry">Telemetry &amp; Logging</string>
+    <string name="settings_interval">Sampling Interval</string>
+    <string name="settings_signal_alert">Low-Signal Alert Threshold</string>
+    <string name="settings_retention">Log Retention (Days)</string>
+    <string name="settings_hud_section">Floating RF HUD</string>
+    <string name="settings_hud_enable">Enable Floating RF HUD</string>
+    <string name="settings_hud_clickthrough">Click-Through HUD (Non-Touchable)</string>
+    <string name="settings_tower_section">Cell Tower Geolocation</string>
+    <string name="settings_beacondb">BeaconDB Keyless Online Lookup</string>
+    <string name="settings_beacondb_desc">Privacy-friendly public cell geolocation API (no API key required)</string>
+    <string name="settings_opencellid_key">Optional OpenCelliD API Key</string>
+    <string name="settings_import_csv_desc" formatted="false">Import offline country CSV from opencellid.org for 100% offline tower maps</string>
+    <string name="settings_permissions">Runtime Permissions</string>
+
+    <!-- Notifications -->
+    <string name="notif_channel_monitor">Live RF Telemetry</string>
+    <string name="notif_channel_alerts">RF Signal Alerts</string>
+    <string name="notif_monitor_title">WiCellLog Active</string>
+    <string name="notif_action_stop">Stop</string>
+    <string name="notif_action_hide_hud">Hide HUD</string>
+
+    <!-- Onboarding -->
+    <string name="onboarding_skip">Skip</string>
+    <string name="onboarding_next">Next</string>
+    <string name="onboarding_finish">Start Analyzing</string>
+    <string name="onboarding_step1_title">Wi-Fi 6E/7 &amp; 5G NR Analyzer</string>
+    <string name="onboarding_step1_desc">Inspect 2.4/5/6 GHz Wi-Fi spectrum, find least-congested channels, audit WPA3/Rogue APs, and decode 5G SA/NSA &amp; LTE bands with zero ads or subscriptions.</string>
+    <string name="onboarding_step2_title">Cell Tower Mapping &amp; LAN Toolkit</string>
+    <string name="onboarding_step2_desc">Locate cell towers on OpenStreetMap using BeaconDB, offline OpenCelliD CSVs, and on-device RF triangulation — plus non-root LAN scanner, TCP port scanner, mDNS/UPnP, Ping, DNS benchmark, and WoL.</string>
+    <string name="onboarding_step3_title">Local-First Privacy &amp; Permissions</string>
+    <string name="onboarding_step3_desc">All logs stay in local SQLite on your device. Grant Location and Phone State permissions so Android allows reading Wi-Fi SSIDs and cellular tower IDs.</string>
+</resources>

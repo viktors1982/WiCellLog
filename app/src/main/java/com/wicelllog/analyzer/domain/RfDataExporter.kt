@@ -1,0 +1,203 @@
+package com.wicelllog.analyzer.domain
+
+import com.wicelllog.analyzer.data.local.CellTowerEntity
+import com.wicelllog.analyzer.data.local.RfSampleEntity
+import java.io.Writer
+import java.time.Instant
+import java.time.ZoneOffset
+import java.time.format.DateTimeFormatter
+
+/**
+ * Pure-Kotlin multi-format RF telemetry exporter supporting:
+ * - CSV (spreadsheet / Python pandas analysis)
+ * - JSON (structured archive)
+ * - GeoJSON (QGIS / Kepler.gl / Mapbox coverage visualization)
+ * - Google Earth KML (color-coded RSRP pins + drive-test track + tower markers)
+ */
+object RfDataExporter {
+
+    private val isoFormatter: DateTimeFormatter =
+        DateTimeFormatter.ISO_OFFSET_DATE_TIME.withZone(ZoneOffset.UTC)
+
+    fun exportCsv(samples: List<RfSampleEntity>, writer: Writer) {
+        writer.appendLine(
+            "timestamp_iso,timestamp_ms,session_id,wifi_ssid,wifi_bssid,wifi_rssi_dbm,wifi_freq_mhz,wifi_channel,wifi_link_mbps,cell_gen,cell_operator,cell_mcc,cell_mnc,cell_tac,cell_ci,cell_pci,cell_band,cell_rsrp_dbm,cell_rsrq_db,cell_sinr_db,cell_ta,latitude,longitude,accuracy_m"
+        )
+        for (s in samples) {
+            val iso = isoFormatter.format(Instant.ofEpochMilli(s.timestampMs))
+            writer.appendLine(
+                listOf(
+                    iso,
+                    s.timestampMs.toString(),
+                    s.sessionId?.toString().orEmpty(),
+                    csvEscape(s.wifiSsid.orEmpty()),
+                    csvEscape(s.wifiBssid.orEmpty()),
+                    s.wifiRssiDbm?.toString().orEmpty(),
+                    s.wifiFreqMhz?.toString().orEmpty(),
+                    s.wifiChannel?.toString().orEmpty(),
+                    s.wifiLinkMbps?.toString().orEmpty(),
+                    csvEscape(s.cellGeneration.orEmpty()),
+                    csvEscape(s.cellOperator.orEmpty()),
+                    s.cellMcc?.toString().orEmpty(),
+                    s.cellMnc?.toString().orEmpty(),
+                    s.cellTac?.toString().orEmpty(),
+                    s.cellCi?.toString().orEmpty(),
+                    s.cellPci?.toString().orEmpty(),
+                    csvEscape(s.cellBand.orEmpty()),
+                    s.cellRsrpDbm?.toString().orEmpty(),
+                    s.cellRsrqDb?.toString().orEmpty(),
+                    s.cellSinrDb?.toString().orEmpty(),
+                    s.cellTa?.toString().orEmpty(),
+                    s.latitude?.toString().orEmpty(),
+                    s.longitude?.toString().orEmpty(),
+                    s.accuracyMeters?.toString().orEmpty()
+                ).joinToString(",")
+            )
+        }
+        writer.flush()
+    }
+
+    fun exportJson(
+        samples: List<RfSampleEntity>,
+        towers: List<CellTowerEntity>,
+        writer: Writer
+    ) {
+        writer.append("""{"app":"WiCellLog","exportedAt":"${isoFormatter.format(Instant.now())}","sampleCount":${samples.size},"towerCount":${towers.size},"samples":[""")
+        samples.forEachIndexed { idx, s ->
+            if (idx > 0) writer.append(",")
+            writer.append(
+                """{"timestampMs":${s.timestampMs},"wifiSsid":${jsonStr(s.wifiSsid)},"wifiRssiDbm":${s.wifiRssiDbm ?: "null"},"wifiFreqMhz":${s.wifiFreqMhz ?: "null"},"cellGen":${jsonStr(s.cellGeneration)},"cellBand":${jsonStr(s.cellBand)},"cellCi":${s.cellCi ?: "null"},"cellRsrpDbm":${s.cellRsrpDbm ?: "null"},"cellSinrDb":${s.cellSinrDb ?: "null"},"lat":${s.latitude ?: "null"},"lon":${s.longitude ?: "null"}}"""
+            )
+        }
+        writer.append("""],"towers":[""")
+        towers.forEachIndexed { idx, t ->
+            if (idx > 0) writer.append(",")
+            writer.append(
+                """{"towerKey":${jsonStr(t.towerKey)},"radio":${jsonStr(t.radio)},"mcc":${t.mcc},"mnc":${t.mnc},"lac":${t.lacOrTac},"cellId":${t.cellId},"lat":${t.latitude},"lon":${t.longitude},"rangeMeters":${t.rangeMeters},"source":${jsonStr(t.source)}}"""
+            )
+        }
+        writer.append("]}")
+        writer.flush()
+    }
+
+    fun exportGeoJson(
+        samples: List<RfSampleEntity>,
+        towers: List<CellTowerEntity>,
+        writer: Writer
+    ) {
+        writer.append("""{"type":"FeatureCollection","features":[""")
+        var first = true
+
+        for (s in samples) {
+            val lat = s.latitude ?: continue
+            val lon = s.longitude ?: continue
+            if (!first) writer.append(",")
+            first = false
+            val signal = s.cellRsrpDbm ?: s.wifiRssiDbm ?: -120
+            writer.append(
+                """{"type":"Feature","geometry":{"type":"Point","coordinates":[$lon,$lat]},"properties":{"kind":"sample","timestampMs":${s.timestampMs},"wifiSsid":${jsonStr(s.wifiSsid)},"wifiRssiDbm":${s.wifiRssiDbm ?: "null"},"cellGen":${jsonStr(s.cellGeneration)},"cellBand":${jsonStr(s.cellBand)},"cellRsrpDbm":${s.cellRsrpDbm ?: "null"},"cellCi":${s.cellCi ?: "null"},"color":${jsonStr(signalHexColor(signal))}}}"""
+            )
+        }
+
+        for (t in towers) {
+            if (!first) writer.append(",")
+            first = false
+            writer.append(
+                """{"type":"Feature","geometry":{"type":"Point","coordinates":[${t.longitude},${t.latitude}]},"properties":{"kind":"tower","towerKey":${jsonStr(t.towerKey)},"radio":${jsonStr(t.radio)},"mcc":${t.mcc},"mnc":${t.mnc},"lac":${t.lacOrTac},"cellId":${t.cellId},"rangeMeters":${t.rangeMeters},"source":${jsonStr(t.source)}}}"""
+            )
+        }
+
+        writer.append("]}")
+        writer.flush()
+    }
+
+    fun exportKml(
+        sessionName: String,
+        samples: List<RfSampleEntity>,
+        towers: List<CellTowerEntity>,
+        writer: Writer
+    ) {
+        writer.appendLine("""<?xml version="1.0" encoding="UTF-8"?>""")
+        writer.appendLine("""<kml xmlns="http://www.opengis.net/kml/2.2">""")
+        writer.appendLine("<Document>")
+        writer.appendLine("  <name>${xmlEscape(sessionName)}</name>")
+        writer.appendLine("""  <Style id="sigStrong"><IconStyle><color>ff9de52e</color></IconStyle></Style>""")
+        writer.appendLine("""  <Style id="sigMid"><IconStyle><color>ff4db7ff</color></IconStyle></Style>""")
+        writer.appendLine("""  <Style id="sigWeak"><IconStyle><color>ff5053ef</color></IconStyle></Style>""")
+        writer.appendLine("""  <Style id="towerPin"><IconStyle><color>fff8bd38</color><scale>1.2</scale></IconStyle></Style>""")
+        writer.appendLine("""  <Style id="rfTrack"><LineStyle><color>ff9de52e</color><width>3</width></LineStyle></Style>""")
+
+        val geoSamples = samples.filter { it.latitude != null && it.longitude != null }
+        if (geoSamples.size >= 2) {
+            writer.appendLine("  <Placemark>")
+            writer.appendLine("    <name>RF Drive-Test Track</name>")
+            writer.appendLine("    <styleUrl>#rfTrack</styleUrl>")
+            writer.appendLine("    <LineString><tessellate>1</tessellate><coordinates>")
+            for (s in geoSamples) {
+                writer.append("${s.longitude},${s.latitude},0 ")
+            }
+            writer.appendLine("</coordinates></LineString>")
+            writer.appendLine("  </Placemark>")
+        }
+
+        for (s in geoSamples) {
+            val sig = s.cellRsrpDbm ?: s.wifiRssiDbm ?: -120
+            val style = when {
+                sig >= -85 -> "#sigStrong"
+                sig >= -105 -> "#sigMid"
+                else -> "#sigWeak"
+            }
+            val title = "${s.cellGeneration ?: "RF"} ${s.cellBand ?: ""} ${sig} dBm".trim()
+            val desc = "Wi-Fi: ${s.wifiSsid ?: "-"} (${s.wifiRssiDbm ?: "-"} dBm) | Cell CI: ${s.cellCi ?: "-"} RSRP: ${s.cellRsrpDbm ?: "-"} dBm"
+            writer.appendLine("  <Placemark>")
+            writer.appendLine("    <name>${xmlEscape(title)}</name>")
+            writer.appendLine("    <description>${xmlEscape(desc)}</description>")
+            writer.appendLine("    <styleUrl>$style</styleUrl>")
+            writer.appendLine("    <Point><coordinates>${s.longitude},${s.latitude},0</coordinates></Point>")
+            writer.appendLine("  </Placemark>")
+        }
+
+        for (t in towers) {
+            writer.appendLine("  <Placemark>")
+            writer.appendLine("    <name>${xmlEscape("Tower ${t.radio} CI ${t.cellId}")}</name>")
+            writer.appendLine("    <description>${xmlEscape("MCC/MNC ${t.mcc}/${t.mnc} LAC ${t.lacOrTac} Range ${t.rangeMeters}m (${t.source})")}</description>")
+            writer.appendLine("    <styleUrl>#towerPin</styleUrl>")
+            writer.appendLine("    <Point><coordinates>${t.longitude},${t.latitude},0</coordinates></Point>")
+            writer.appendLine("  </Placemark>")
+        }
+
+        writer.appendLine("</Document>")
+        writer.appendLine("</kml>")
+        writer.flush()
+    }
+
+    private fun signalHexColor(dbm: Int): String = when {
+        dbm >= -85 -> "#2EE59D"
+        dbm >= -105 -> "#FFB74D"
+        else -> "#EF5350"
+    }
+
+    private fun csvEscape(value: String): String {
+        if (value.contains(",") || value.contains("\"") || value.contains("\n")) {
+            return "\"${value.replace("\"", "\"\"")}\""
+        }
+        return value
+    }
+
+    private fun jsonStr(value: String?): String {
+        if (value == null) return "null"
+        val escaped = value
+            .replace("\\", "\\\\")
+            .replace("\"", "\\\"")
+            .replace("\n", "\\n")
+            .replace("\r", "\\r")
+        return "\"$escaped\""
+    }
+
+    private fun xmlEscape(value: String): String = value
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
+        .replace("'", "&apos;")
+}

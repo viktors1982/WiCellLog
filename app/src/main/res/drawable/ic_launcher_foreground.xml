@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer RF arcs -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M28,46 C36,34 45,28 54,28 C63,28 72,34 80,46"
+        android:strokeWidth="4.5"
+        android:strokeColor="#38BDF8"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M36,54 C42,46 48,42 54,42 C60,42 66,46 72,54"
+        android:strokeWidth="4.5"
+        android:strokeColor="#2EE59D"
+        android:strokeLineCap="round" />
+    <!-- Cell tower mast -->
+    <path
+        android:fillColor="#2EE59D"
+        android:pathData="M54,53 A5,5 0 1,0 54,63 A5,5 0 1,0 54,53 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,61 L42,82 M54,61 L66,82 M46,74 L62,74"
+        android:strokeWidth="4.2"
+        android:strokeColor="#E6EDF3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>

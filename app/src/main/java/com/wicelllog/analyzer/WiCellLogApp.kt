@@ -1,0 +1,58 @@
+package com.wicelllog.analyzer
+
+import android.app.Application
+import com.wicelllog.analyzer.data.local.WiCellDatabase
+import com.wicelllog.analyzer.data.prefs.SettingsRepository
+import com.wicelllog.analyzer.data.repository.WiCellRepository
+import com.wicelllog.analyzer.monitor.RetentionWorker
+import com.wicelllog.analyzer.network.CellTowerLookupService
+import com.wicelllog.analyzer.network.CellularAnalyzerEngine
+import com.wicelllog.analyzer.network.DeviceLocationProvider
+import com.wicelllog.analyzer.network.LanScannerEngine
+import com.wicelllog.analyzer.network.NetworkDiagnosticsEngine
+import com.wicelllog.analyzer.network.WifiAnalyzerEngine
+import org.osmdroid.config.Configuration
+import java.io.File
+
+class AppContainer(app: Application) {
+    val database: WiCellDatabase = WiCellDatabase.getInstance(app)
+    val settingsRepository: SettingsRepository = SettingsRepository(app)
+    val wifiEngine: WifiAnalyzerEngine = WifiAnalyzerEngine(app)
+    val cellularEngine: CellularAnalyzerEngine = CellularAnalyzerEngine(app)
+    val locationProvider: DeviceLocationProvider = DeviceLocationProvider(app)
+    val towerLookupService: CellTowerLookupService = CellTowerLookupService(database.wiCellDao())
+    val lanScanner: LanScannerEngine = LanScannerEngine(app)
+    val diagnostics: NetworkDiagnosticsEngine = NetworkDiagnosticsEngine()
+
+    val repository: WiCellRepository = WiCellRepository(
+        context = app,
+        dao = database.wiCellDao(),
+        settingsRepository = settingsRepository,
+        wifiEngine = wifiEngine,
+        cellularEngine = cellularEngine,
+        locationProvider = locationProvider,
+        towerLookupService = towerLookupService,
+        lanScanner = lanScanner,
+        diagnostics = diagnostics
+    )
+}
+
+class WiCellLogApp : Application() {
+
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+
+        // Configure osmdroid strictly inside app cacheDir so it never needs external storage permission
+        val osmConfig = Configuration.getInstance()
+        osmConfig.userAgentValue = "$packageName/${BuildConfig.VERSION_NAME}"
+        val osmBase = File(cacheDir, "osmdroid").apply { mkdirs() }
+        osmConfig.osmdroidBasePath = osmBase
+        osmConfig.osmdroidTileCache = File(osmBase, "tiles").apply { mkdirs() }
+
+        container = AppContainer(this)
+        RetentionWorker.schedule(this)
+    }
+}

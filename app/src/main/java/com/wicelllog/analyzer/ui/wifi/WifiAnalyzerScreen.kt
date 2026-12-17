@@ -1,0 +1,517 @@
+package com.wicelllog.analyzer.ui.wifi
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AddLocationAlt
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Radar
+import androidx.compose.material.icons.filled.Security
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wicelllog.analyzer.R
+import com.wicelllog.analyzer.data.model.WifiBand
+import com.wicelllog.analyzer.data.model.WifiSecurityLevel
+import com.wicelllog.analyzer.domain.RfFrequencyDecoder
+import com.wicelllog.analyzer.domain.WifiSpectrumAnalyzer
+import com.wicelllog.analyzer.ui.MainViewModel
+import com.wicelllog.analyzer.ui.components.MetricPill
+import com.wicelllog.analyzer.ui.components.SectionCard
+import com.wicelllog.analyzer.ui.components.WifiSpectrumGraph
+import com.wicelllog.analyzer.ui.components.signalColorForDbm
+import com.wicelllog.analyzer.ui.theme.SignalCritical
+import com.wicelllog.analyzer.ui.theme.SignalExcellent
+import com.wicelllog.analyzer.ui.theme.SignalFair
+import com.wicelllog.analyzer.ui.theme.WifiCyan
+
+@Composable
+fun WifiAnalyzerScreen(viewModel: MainViewModel) {
+    val aps by viewModel.wifiScanAps.collectAsStateWithLifecycle()
+    val wifi by viewModel.wifiConnection.collectAsStateWithLifecycle()
+    val remainingScans by viewModel.remainingWifiScans.collectAsStateWithLifecycle()
+    val walkPoints by viewModel.walkPoints.collectAsStateWithLifecycle()
+
+    var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedBand by remember { mutableStateOf(WifiBand.BAND_2_4_GHZ) }
+    var searchQuery by remember { mutableStateOf("") }
+    var walkLabel by remember { mutableStateOf("") }
+
+    val subTabs = listOf(
+        stringResource(R.string.wifi_tab_spectrum),
+        stringResource(R.string.wifi_tab_networks),
+        stringResource(R.string.wifi_tab_security),
+        stringResource(R.string.wifi_tab_walk)
+    )
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        TabRow(selectedTabIndex = selectedTab) {
+            subTabs.forEachIndexed { idx, title ->
+                Tab(
+                    selected = selectedTab == idx,
+                    onClick = { selectedTab = idx },
+                    text = { Text(title, maxLines = 1) }
+                )
+            }
+        }
+
+        // Top scan trigger + transparent Android OS scan throttle quota bar
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${aps.size} APs • 2.4G: ${aps.count { it.band == WifiBand.BAND_2_4_GHZ }} • 5G: ${aps.count { it.band == WifiBand.BAND_5_GHZ }} • 6G: ${aps.count { it.band == WifiBand.BAND_6_GHZ }}",
+                    style = MaterialTheme.typography.labelMedium
+                )
+                Text(
+                    text = stringResource(R.string.wifi_throttle_note, remainingScans),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Spacer(Modifier.width(8.dp))
+            Button(onClick = { viewModel.triggerWifiScan() }) {
+                Icon(Icons.Default.Radar, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(4.dp))
+                Text(stringResource(R.string.scan))
+            }
+        }
+
+        when (selectedTab) {
+            0 -> {
+                // SPECTRUM & CHANNEL RECOMMENDER
+                val scores = remember(aps, selectedBand) {
+                    WifiSpectrumAnalyzer.scoreChannels(aps, selectedBand)
+                }
+                val bestChannels = remember(scores) { scores.filter { it.recommended } }
+
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(WifiBand.BAND_2_4_GHZ, WifiBand.BAND_5_GHZ, WifiBand.BAND_6_GHZ).forEach { band ->
+                                FilterChip(
+                                    selected = selectedBand == band,
+                                    onClick = { selectedBand = band },
+                                    label = { Text(band.label) }
+                                )
+                            }
+                        }
+                    }
+
+                    item {
+                        SectionCard(
+                            title = "${selectedBand.label} Channel Spectrum",
+                            subtitle = "Supports 20 / 40 / 80 / 160 / 320 MHz lobes"
+                        ) {
+                            WifiSpectrumGraph(aps = aps, band = selectedBand)
+                        }
+                    }
+
+                    item {
+                        SectionCard(
+                            title = stringResource(R.string.wifi_best_channels),
+                            subtitle = "Least co-channel & adjacent-channel overlap in ${selectedBand.label}"
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                bestChannels.forEach { ch ->
+                                    MetricPill(
+                                        label = "Ch ${ch.channel} (${ch.frequencyMhz} MHz)",
+                                        value = "Score ${ch.score}/100 • ${ch.overlappingApCount} AP",
+                                        accent = SignalExcellent,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    items(scores, key = { "${it.band.name}_${it.channel}" }) { ch ->
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (ch.recommended) {
+                                    SignalExcellent.copy(alpha = 0.08f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainerLow
+                                }
+                            )
+                        ) {
+                            Column(Modifier.padding(10.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "Channel ${ch.channel} (${ch.frequencyMhz} MHz)" + if (ch.recommended) " ★" else "",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = if (ch.recommended) SignalExcellent else MaterialTheme.colorScheme.onSurface
+                                    )
+                                    Text(
+                                        text = "${ch.score}/100 (${ch.overlappingApCount} APs)",
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                LinearProgressIndicator(
+                                    progress = { ch.score / 100f },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(4.dp)),
+                                    color = when {
+                                        ch.score >= 75 -> SignalExcellent
+                                        ch.score >= 45 -> SignalFair
+                                        else -> SignalCritical
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            1 -> {
+                // AP DIRECTORY + OUI VENDOR + MESH GROUPS
+                var filterBand by remember { mutableStateOf<WifiBand?>(null) }
+                val filteredAps = remember(aps, filterBand, searchQuery) {
+                    aps.filter { ap ->
+                        (filterBand == null || ap.band == filterBand) &&
+                            (searchQuery.isBlank() ||
+                                ap.ssid.contains(searchQuery, ignoreCase = true) ||
+                                ap.bssid.contains(searchQuery, ignoreCase = true) ||
+                                ap.vendor.contains(searchQuery, ignoreCase = true))
+                    }
+                }
+                val audit = remember(aps) { WifiSpectrumAnalyzer.auditSecurity(aps) }
+
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    item {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            label = { Text(stringResource(R.string.wifi_search_hint)) },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            FilterChip(selected = filterBand == null, onClick = { filterBand = null }, label = { Text("All") })
+                            FilterChip(selected = filterBand == WifiBand.BAND_2_4_GHZ, onClick = { filterBand = WifiBand.BAND_2_4_GHZ }, label = { Text("2.4G") })
+                            FilterChip(selected = filterBand == WifiBand.BAND_5_GHZ, onClick = { filterBand = WifiBand.BAND_5_GHZ }, label = { Text("5G") })
+                            FilterChip(selected = filterBand == WifiBand.BAND_6_GHZ, onClick = { filterBand = WifiBand.BAND_6_GHZ }, label = { Text("6G") })
+                        }
+                    }
+
+                    if (audit.meshGroups.isNotEmpty()) {
+                        item {
+                            SectionCard(title = stringResource(R.string.wifi_mesh_groups)) {
+                                audit.meshGroups.take(4).forEach { grp ->
+                                    Text(
+                                        text = "${grp.ssid} — ${grp.apCount} nodes (${grp.bands.joinToString("/") { it.label }}) • peak ${grp.strongestRssiDbm} dBm",
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                }
+                            }
+                        }
+                    }
+
+                    items(filteredAps, key = { it.bssid }) { ap ->
+                        val sigColor = signalColorForDbm(ap.rssiDbm)
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (ap.isConnected) {
+                                    SignalExcellent.copy(alpha = 0.1f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainer
+                                }
+                            )
+                        ) {
+                            Column(Modifier.padding(12.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = (ap.ssid.ifBlank { "<Hidden SSID>" }) + if (ap.isConnected) " ●" else "",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = "${ap.bssid} • ${ap.vendor}",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Text(
+                                        text = "${ap.rssiDbm} dBm",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        fontWeight = FontWeight.Bold,
+                                        color = sigColor
+                                    )
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    TagChip("${ap.band.label} Ch ${ap.channel}")
+                                    TagChip("${ap.channelWidthMhz} MHz")
+                                    TagChip(ap.standard.label)
+                                    TagChip(ap.security.label)
+                                    if (ap.hasWps) TagChip("WPS")
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            2 -> {
+                // SECURITY & ROGUE / EVIL-TWIN AP AUDITOR
+                val audit = remember(aps) { WifiSpectrumAnalyzer.auditSecurity(aps) }
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item {
+                        SectionCard(
+                            title = stringResource(R.string.wifi_security_summary),
+                            trailing = { Icon(Icons.Default.Security, contentDescription = null, tint = SignalExcellent) }
+                        ) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                MetricPill("WPA3 / OWE", "${audit.wpa3Count}", SignalExcellent, Modifier.weight(1f))
+                                MetricPill("WPA2", "${audit.wpa2Count}", WifiCyan, Modifier.weight(1f))
+                                MetricPill("Weak / Open", "${audit.weakOrOpenCount}", SignalCritical, Modifier.weight(1f))
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                MetricPill("WPS Enabled", "${audit.wpsEnabledCount}", SignalFair, Modifier.weight(1f))
+                                MetricPill("Hidden SSIDs", "${audit.hiddenSsidCount}", MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+                                MetricPill("Alerts", "${audit.rogueFindings.size}", if (audit.rogueFindings.isEmpty()) SignalExcellent else SignalCritical, Modifier.weight(1f))
+                            }
+                        }
+                    }
+
+                    if (audit.rogueFindings.isEmpty()) {
+                        item {
+                            Card(colors = CardDefaults.cardColors(containerColor = SignalExcellent.copy(alpha = 0.1f))) {
+                                Text(
+                                    text = "No Evil-Twin, mixed-encryption SSID anomalies, or deprecated WEP networks detected in current scan.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.padding(14.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        items(audit.rogueFindings) { finding ->
+                            val sevColor = if (finding.severity == "HIGH") SignalCritical else SignalFair
+                            Card(colors = CardDefaults.cardColors(containerColor = sevColor.copy(alpha = 0.13f))) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        Icon(Icons.Default.Warning, contentDescription = null, tint = sevColor, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = "[${finding.severity}] ${finding.ssid}",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = sevColor
+                                        )
+                                    }
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(text = finding.reason, style = MaterialTheme.typography.bodySmall)
+                                    Text(
+                                        text = "BSSIDs: ${finding.affectedBssids.joinToString(", ")}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    val openOrWps = aps.filter {
+                        it.security == WifiSecurityLevel.OPEN || it.security == WifiSecurityLevel.WPA_PSK || it.hasWps
+                    }
+                    if (openOrWps.isNotEmpty()) {
+                        item {
+                            Text("Open / Legacy / WPS Access Points", style = MaterialTheme.typography.titleSmall)
+                        }
+                        items(openOrWps, key = { "sec_${it.bssid}" }) { ap ->
+                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(10.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(ap.ssid.ifBlank { "<Hidden>" }, style = MaterialTheme.typography.titleSmall)
+                                        Text("${ap.security.label}${if (ap.hasWps) " • WPS ON" else ""}", style = MaterialTheme.typography.bodySmall, color = SignalFair)
+                                    }
+                                    Text("${ap.rssiDbm} dBm", style = MaterialTheme.typography.labelMedium)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            3 -> {
+                // WALK TEST / DEAD-ZONE ROOM MAPPER
+                val score = RfFrequencyDecoder.wifiQualityScore(wifi.rssiDbm)
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    item {
+                        SectionCard(
+                            title = "Live Dead-Zone Signal Meter",
+                            subtitle = if (wifi.isConnected) "${wifi.ssid} • Ch ${wifi.channel} (${wifi.band.label})" else "Not connected"
+                        ) {
+                            Text(
+                                text = if (wifi.isConnected) "${wifi.rssiDbm} dBm ($score%)" else "— dBm",
+                                style = MaterialTheme.typography.displaySmall,
+                                color = signalColorForDbm(wifi.rssiDbm)
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            LinearProgressIndicator(
+                                progress = { score / 100f },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(10.dp)
+                                    .clip(RoundedCornerShape(5.dp)),
+                                color = signalColorForDbm(wifi.rssiDbm)
+                            )
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                OutlinedTextField(
+                                    value = walkLabel,
+                                    onValueChange = { walkLabel = it },
+                                    label = { Text(stringResource(R.string.wifi_walk_spot_hint)) },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Button(onClick = {
+                                    viewModel.addWalkSpot(walkLabel)
+                                    walkLabel = ""
+                                }) {
+                                    Icon(Icons.Default.AddLocationAlt, contentDescription = null)
+                                }
+                            }
+                        }
+                    }
+
+                    if (walkPoints.isNotEmpty()) {
+                        item {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("Recorded Room Measurements (${walkPoints.size})", style = MaterialTheme.typography.titleSmall)
+                                IconButton(onClick = { viewModel.clearWalkSpots() }) {
+                                    Icon(Icons.Default.DeleteOutline, contentDescription = stringResource(R.string.clear))
+                                }
+                            }
+                        }
+                        items(walkPoints, key = { it.id }) { pt ->
+                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(pt.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            "${pt.ssid} • ${pt.band.label} Ch ${pt.channel} • ${pt.linkSpeedMbps} Mbps",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                    Text(
+                                        text = "${pt.rssiDbm} dBm",
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = signalColorForDbm(pt.rssiDbm)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun TagChip(text: String) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .padding(horizontal = 6.dp, vertical = 2.dp)
+    ) {
+        Text(text = text, style = MaterialTheme.typography.labelSmall)
+    }
+}

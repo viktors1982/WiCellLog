@@ -1,0 +1,429 @@
+package com.wicelllog.analyzer.ui.live
+
+import android.content.Intent
+import android.provider.Settings
+import androidx.core.net.toUri
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CellTower
+import androidx.compose.material.icons.filled.Layers
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Wifi
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.wicelllog.analyzer.R
+import com.wicelllog.analyzer.ui.MainViewModel
+import com.wicelllog.analyzer.ui.components.DualSignalWaveformChart
+import com.wicelllog.analyzer.ui.components.GradeBadge
+import com.wicelllog.analyzer.ui.components.MetricPill
+import com.wicelllog.analyzer.ui.components.SectionCard
+import com.wicelllog.analyzer.ui.components.signalColorForDbm
+import com.wicelllog.analyzer.ui.theme.SignalCritical
+import com.wicelllog.analyzer.ui.theme.SignalExcellent
+import com.wicelllog.analyzer.ui.theme.SignalFair
+import com.wicelllog.analyzer.ui.theme.WifiCyan
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+@Composable
+fun LiveDashboardScreen(
+    viewModel: MainViewModel,
+    hasRequiredPermissions: Boolean,
+    onRequestPermissions: () -> Unit
+) {
+    val context = LocalContext.current
+    val wifi by viewModel.wifiConnection.collectAsStateWithLifecycle()
+    val cell by viewModel.servingCell.collectAsStateWithLifecycle()
+    val towerLoc by viewModel.servingTowerLocation.collectAsStateWithLifecycle()
+    val bearing by viewModel.servingTowerBearing.collectAsStateWithLifecycle()
+    val signalHistory by viewModel.signalHistory.collectAsStateWithLifecycle()
+    val throughput by viewModel.throughputHistory.collectAsStateWithLifecycle()
+    val bottleneck by viewModel.bottleneckResult.collectAsStateWithLifecycle()
+    val isCheckingBottleneck by viewModel.isCheckingBottleneck.collectAsStateWithLifecycle()
+    val isLogging by viewModel.isLoggingActive.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val events by viewModel.recentEvents.collectAsStateWithLifecycle()
+
+    val latestTp = throughput.lastOrNull()
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (!hasRequiredPermissions) {
+            item {
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = SignalFair.copy(alpha = 0.14f))
+                ) {
+                    Column(Modifier.padding(14.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Default.Warning, contentDescription = null, tint = SignalFair)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.permission_needed_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = stringResource(R.string.permission_needed_desc),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Spacer(Modifier.height(10.dp))
+                        Button(onClick = onRequestPermissions) {
+                            Text(stringResource(R.string.grant_permissions))
+                        }
+                    }
+                }
+            }
+        }
+
+        // Quick Action Controls: Drive-Test Logging + Floating HUD + Refresh
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = {
+                        if (isLogging) viewModel.stopDriveTest(context)
+                        else viewModel.startDriveTest(context)
+                    },
+                    modifier = Modifier.weight(1f),
+                    colors = if (isLogging) {
+                        ButtonDefaults.buttonColors(containerColor = SignalCritical)
+                    } else {
+                        ButtonDefaults.buttonColors()
+                    }
+                ) {
+                    Icon(
+                        if (isLogging) Icons.Default.Stop else Icons.Default.PlayArrow,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (isLogging) stringResource(R.string.live_drive_test_stop)
+                        else stringResource(R.string.live_drive_test_start),
+                        maxLines = 1
+                    )
+                }
+
+                FilledTonalButton(
+                    onClick = {
+                        if (!Settings.canDrawOverlays(context)) {
+                            val intent = Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                "package:${context.packageName}".toUri()
+                            )
+                            context.startActivity(intent)
+                        } else {
+                            val next = !settings.floatingHudEnabled
+                            viewModel.setFloatingHudEnabled(next)
+                            if (next && !isLogging) {
+                                viewModel.startDriveTest(context, name = "HUD Monitor")
+                            }
+                        }
+                    }
+                ) {
+                    Icon(Icons.Default.Layers, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(if (settings.floatingHudEnabled) "HUD ON" else "HUD")
+                }
+
+                OutlinedButton(onClick = { viewModel.refreshNow() }) {
+                    Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.refresh), modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+
+        // Wi-Fi Live Telemetry Card
+        item {
+            SectionCard(
+                title = stringResource(R.string.live_wifi_card),
+                subtitle = if (wifi.isConnected) "${wifi.ssid} • ${wifi.standard.label}" else stringResource(R.string.not_connected),
+                trailing = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.Wifi, contentDescription = null, tint = WifiCyan)
+                        Spacer(Modifier.width(6.dp))
+                        if (wifi.isConnected) GradeBadge(wifi.grade)
+                    }
+                }
+            ) {
+                if (wifi.isConnected) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MetricPill(
+                            label = "RSSI",
+                            value = "${wifi.rssiDbm} dBm",
+                            accent = signalColorForDbm(wifi.rssiDbm, isCell = false),
+                            modifier = Modifier.weight(1f)
+                        )
+                        MetricPill(
+                            label = "Band / Ch",
+                            value = "${wifi.band.label} • Ch ${wifi.channel}",
+                            accent = WifiCyan,
+                            modifier = Modifier.weight(1f)
+                        )
+                        MetricPill(
+                            label = "Width",
+                            value = "${wifi.channelWidthMhz} MHz",
+                            accent = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MetricPill(
+                            label = "Tx / Rx",
+                            value = "${wifi.txLinkSpeedMbps}/${wifi.rxLinkSpeedMbps} Mbps",
+                            accent = SignalExcellent,
+                            modifier = Modifier.weight(1f)
+                        )
+                        MetricPill(
+                            label = "IP / GW",
+                            value = wifi.ipAddress.ifBlank { "—" },
+                            accent = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "BSSID ${wifi.bssid.ifBlank { "—" }} • ${wifi.vendor} • DNS ${wifi.dnsServers.joinToString(", ").ifBlank { "—" }}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    Text(
+                        text = "Connect to a Wi-Fi network or open the Wi-Fi tab to scan nearby 2.4 / 5 / 6 GHz access points.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        // Cellular Live Telemetry Card
+        item {
+            val c = cell
+            SectionCard(
+                title = stringResource(R.string.live_cell_card),
+                subtitle = if (c != null) "${c.operatorName.ifBlank { "Carrier" }} • ${c.generation.shortLabel} • ${c.bandInfo.frequencyLabel}" else stringResource(R.string.not_connected),
+                trailing = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(Icons.Default.CellTower, contentDescription = null, tint = SignalExcellent)
+                        Spacer(Modifier.width(6.dp))
+                        if (c != null) GradeBadge(c.grade)
+                    }
+                }
+            ) {
+                if (c != null) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MetricPill(
+                            label = "RSRP/RSSI",
+                            value = "${c.primarySignalDbm} dBm",
+                            accent = signalColorForDbm(c.primarySignalDbm, isCell = true),
+                            modifier = Modifier.weight(1f)
+                        )
+                        MetricPill(
+                            label = "RSRQ / SINR",
+                            value = "${c.rsrqDb?.let { "${it}dB" } ?: "—"} / ${c.sinrDb?.let { "${it}dB" } ?: "—"}",
+                            accent = WifiCyan,
+                            modifier = Modifier.weight(1f)
+                        )
+                        MetricPill(
+                            label = "PCI",
+                            value = if (c.pciOrPsc >= 0) "${c.pciOrPsc}" else "—",
+                            accent = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        MetricPill(
+                            label = "MCC-MNC / TAC",
+                            value = "${c.mcc}-${c.mnc} / ${c.tacOrLac}",
+                            accent = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        MetricPill(
+                            label = if (c.enbId != null) "eNB / Sec" else "Cell ID",
+                            value = if (c.enbId != null) "${c.enbId} / ${c.sectorId}" else "${c.ci}",
+                            accent = SignalExcellent,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    val towerSummary = buildString {
+                        if (c.estimatedTaDistanceMeters != null) {
+                            append("TA ~${c.estimatedTaDistanceMeters.toInt()} m")
+                        }
+                        if (bearing != null) {
+                            if (isNotEmpty()) append(" • ")
+                            append("Tower ${"%.0f".format(bearing!!.distanceMeters)}m ${bearing!!.cardinalDirection}")
+                        }
+                        if (towerLoc != null) {
+                            if (isNotEmpty()) append(" • ")
+                            append(towerLoc!!.source.label)
+                        }
+                    }
+                    if (towerSummary.isNotBlank()) {
+                        Text(
+                            text = towerSummary,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "No active cellular registration detected (or grant Location/Phone permissions).",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+
+        // Real-Time Signal Waveform
+        item {
+            SectionCard(title = stringResource(R.string.live_waveform_title)) {
+                DualSignalWaveformChart(points = signalHistory)
+            }
+        }
+
+        // Live Throughput & Router-vs-WAN Lag Bottleneck Isolator
+        item {
+            SectionCard(
+                title = stringResource(R.string.live_throughput_title),
+                trailing = { Icon(Icons.Default.Speed, contentDescription = null, tint = WifiCyan) }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MetricPill(
+                        label = "Downlink (Rx)",
+                        value = formatKbps(latestTp?.rxKbps ?: 0.0),
+                        accent = SignalExcellent,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MetricPill(
+                        label = "Uplink (Tx)",
+                        value = formatKbps(latestTp?.txKbps ?: 0.0),
+                        accent = WifiCyan,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                FilledTonalButton(
+                    onClick = { viewModel.runBottleneckCheck() },
+                    enabled = !isCheckingBottleneck,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        if (isCheckingBottleneck) "Testing Router vs WAN latency…"
+                        else stringResource(R.string.live_lag_check)
+                    )
+                }
+                bottleneck?.let { res ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = res.verdict,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (res.isLocalBottleneck) SignalFair else SignalExcellent
+                    )
+                }
+            }
+        }
+
+        // Recent RF Events Strip
+        if (events.isNotEmpty()) {
+            item {
+                Text(
+                    text = stringResource(R.string.live_recent_events),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(top = 4.dp)
+                )
+            }
+            items(events.take(5), key = { it.id }) { ev ->
+                val timeStr = SimpleDateFormat("HH:mm:ss", Locale.US).format(Date(ev.timestampMs))
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(text = ev.title, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = ev.details,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Text(
+                            text = timeStr,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+private fun formatKbps(kbps: Double): String = when {
+    kbps >= 1000.0 -> "${"%.2f".format(kbps / 1000.0)} Mbps"
+    else -> "${"%.0f".format(kbps)} kbps"
+}

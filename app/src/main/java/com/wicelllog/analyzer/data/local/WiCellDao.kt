@@ -1,0 +1,103 @@
+package com.wicelllog.analyzer.data.local
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface WiCellDao {
+
+    // RF Samples
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSample(sample: RfSampleEntity): Long
+
+    @Query("SELECT * FROM rf_samples ORDER BY timestampMs DESC LIMIT :limit")
+    fun observeRecentSamples(limit: Int = 200): Flow<List<RfSampleEntity>>
+
+    @Query("SELECT * FROM rf_samples WHERE latitude IS NOT NULL AND longitude IS NOT NULL ORDER BY timestampMs DESC LIMIT :limit")
+    fun observeRecentGeoSamples(limit: Int = 300): Flow<List<RfSampleEntity>>
+
+    @Query("SELECT * FROM rf_samples WHERE sessionId = :sessionId ORDER BY timestampMs ASC")
+    suspend fun getSamplesForSession(sessionId: Long): List<RfSampleEntity>
+
+    @Query("SELECT * FROM rf_samples ORDER BY timestampMs ASC")
+    suspend fun getAllSamples(): List<RfSampleEntity>
+
+    @Query("DELETE FROM rf_samples WHERE timestampMs < :cutoffMs")
+    suspend fun deleteSamplesOlderThan(cutoffMs: Long): Int
+
+    // Sessions
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSession(session: LogSessionEntity): Long
+
+    @Query("UPDATE log_sessions SET endedAtMs = :endedAtMs, sampleCount = :count, minCellRsrpDbm = :minCell, avgCellRsrpDbm = :avgCell, minWifiRssiDbm = :minWifi, avgWifiRssiDbm = :avgWifi WHERE id = :sessionId")
+    suspend fun finishSession(
+        sessionId: Long,
+        endedAtMs: Long,
+        count: Int,
+        minCell: Int?,
+        avgCell: Int?,
+        minWifi: Int?,
+        avgWifi: Int?
+    )
+
+    @Query("SELECT * FROM log_sessions ORDER BY startedAtMs DESC")
+    fun observeSessions(): Flow<List<LogSessionEntity>>
+
+    @Query("DELETE FROM log_sessions WHERE id = :sessionId")
+    suspend fun deleteSession(sessionId: Long)
+
+    // Cell Towers
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTower(tower: CellTowerEntity)
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertTowers(towers: List<CellTowerEntity>)
+
+    @Query("SELECT * FROM cell_towers WHERE mcc = :mcc AND mnc = :mnc AND lacOrTac = :lacOrTac AND cellId = :cellId LIMIT 1")
+    suspend fun findTower(mcc: Int, mnc: Int, lacOrTac: Int, cellId: Long): CellTowerEntity?
+
+    @Query("SELECT * FROM cell_towers WHERE towerKey = :towerKey LIMIT 1")
+    suspend fun findTowerByKey(towerKey: String): CellTowerEntity?
+
+    @Query("SELECT * FROM cell_towers ORDER BY updatedAtMs DESC LIMIT :limit")
+    fun observeTowers(limit: Int = 250): Flow<List<CellTowerEntity>>
+
+    @Query("SELECT * FROM cell_towers")
+    suspend fun getAllTowers(): List<CellTowerEntity>
+
+    @Query("SELECT COUNT(*) FROM cell_towers")
+    fun observeTowerCount(): Flow<Int>
+
+    // Tower Observations for On-Device RF Triangulation
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertTowerObservation(obs: TowerObservationEntity)
+
+    @Query("SELECT * FROM tower_observations WHERE towerKey = :towerKey ORDER BY timestampMs DESC LIMIT 50")
+    suspend fun getObservationsForTower(towerKey: String): List<TowerObservationEntity>
+
+    @Query("DELETE FROM tower_observations WHERE timestampMs < :cutoffMs")
+    suspend fun deleteObservationsOlderThan(cutoffMs: Long): Int
+
+    // RF Events (Handoffs, Roaming, Signal Drops)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertEvent(event: RfEventEntity)
+
+    @Query("SELECT * FROM rf_events ORDER BY timestampMs DESC LIMIT :limit")
+    fun observeRecentEvents(limit: Int = 100): Flow<List<RfEventEntity>>
+
+    @Query("DELETE FROM rf_events WHERE timestampMs < :cutoffMs")
+    suspend fun deleteEventsOlderThan(cutoffMs: Long): Int
+
+    // Wake-on-LAN Targets
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWolTarget(target: WolTargetEntity)
+
+    @Query("DELETE FROM wol_targets WHERE macAddress = :macAddress")
+    suspend fun deleteWolTarget(macAddress: String)
+
+    @Query("SELECT * FROM wol_targets ORDER BY name ASC")
+    fun observeWolTargets(): Flow<List<WolTargetEntity>>
+}
