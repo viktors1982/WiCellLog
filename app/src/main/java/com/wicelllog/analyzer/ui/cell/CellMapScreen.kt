@@ -1,10 +1,12 @@
 package com.wicelllog.analyzer.ui.cell
 
 import android.content.Context
+import android.graphics.Canvas
 import android.graphics.Color as AndroidColor
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
 import android.graphics.DashPathEffect
+import android.view.ViewOutlineProvider
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -33,11 +35,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.SmallFloatingActionButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,6 +53,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -56,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -81,6 +87,7 @@ import com.wicelllog.analyzer.ui.theme.SignalFair
 import com.wicelllog.analyzer.ui.theme.WifiCyan
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
+import org.osmdroid.views.CustomZoomButtonsController
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Overlay
@@ -127,20 +134,45 @@ fun CellMapScreen(viewModel: MainViewModel) {
     )
 
     Column(modifier = Modifier.fillMaxSize()) {
-        ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 8.dp) {
-            subTabs.forEachIndexed { idx, title ->
-                Tab(
-                    selected = selectedTab == idx,
-                    onClick = { selectedTab = idx },
-                    text = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-                )
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .zIndex(2f),
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = 2.dp
+        ) {
+            ScrollableTabRow(
+                selectedTabIndex = selectedTab,
+                edgePadding = 8.dp,
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = MaterialTheme.colorScheme.primary
+            ) {
+                subTabs.forEachIndexed { idx, title ->
+                    Tab(
+                        selected = selectedTab == idx,
+                        onClick = { selectedTab = idx },
+                        selectedContentColor = MaterialTheme.colorScheme.primary,
+                        unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    )
+                }
             }
         }
 
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .clipToBounds()
+        ) {
         when (selectedTab) {
             0 -> {
                 // INTERACTIVE OPENSTREETMAP CELL TOWER & COVERAGE MAP
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clipToBounds()
+                ) {
                     OsmCellTowerMap(
                         deviceLoc = deviceLoc,
                         servingCell = cell,
@@ -151,7 +183,9 @@ fun CellMapScreen(viewModel: MainViewModel) {
                         showSectorCone = showSectorCone,
                         showRsrpDots = showRsrpDots,
                         darkMapTiles = darkMapTiles,
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clipToBounds()
                     )
 
                     // Top floating Compass Bearing & Serving Tower HUD
@@ -219,6 +253,12 @@ fun CellMapScreen(viewModel: MainViewModel) {
                     }
 
                     // Bottom-left Pro Map Layer Chips: Sector Cone / RSRP Dots / Dark Map (#41)
+                    val mapChipColors = FilterChipDefaults.filterChipColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.90f),
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                        selectedContainerColor = SignalExcellent.copy(alpha = 0.24f),
+                        selectedLabelColor = SignalExcellent
+                    )
                     FlowRow(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
@@ -229,16 +269,37 @@ fun CellMapScreen(viewModel: MainViewModel) {
                         FilterChip(
                             selected = showSectorCone,
                             onClick = { showSectorCone = !showSectorCone },
+                            colors = mapChipColors,
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = showSectorCone,
+                                borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                                selectedBorderColor = SignalExcellent
+                            ),
                             label = { Text(stringResource(R.string.cell_map_sector_cone), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         )
                         FilterChip(
                             selected = showRsrpDots,
                             onClick = { showRsrpDots = !showRsrpDots },
+                            colors = mapChipColors,
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = showRsrpDots,
+                                borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                                selectedBorderColor = SignalExcellent
+                            ),
                             label = { Text(stringResource(R.string.cell_map_rsrp_dots), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         )
                         FilterChip(
                             selected = darkMapTiles,
                             onClick = { darkMapTiles = !darkMapTiles },
+                            colors = mapChipColors,
+                            border = FilterChipDefaults.filterChipBorder(
+                                enabled = true,
+                                selected = darkMapTiles,
+                                borderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f),
+                                selectedBorderColor = SignalExcellent
+                            ),
                             label = { Text(stringResource(R.string.cell_map_oled_dark), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                         )
                     }
@@ -513,6 +574,23 @@ fun CellMapScreen(viewModel: MainViewModel) {
                 }
             }
         }
+        }
+    }
+}
+
+/**
+ * MapView subclass that strictly clips canvas drawing to its own bounds so osmdroid's
+ * 256×256 edge tiles at negative y coordinates never paint over sibling Compose TabRows.
+ */
+private class ClippedMapView(context: Context) : MapView(context) {
+    override fun dispatchDraw(canvas: Canvas) {
+        val saveCount = canvas.save()
+        canvas.clipRect(scrollX, scrollY, scrollX + width, scrollY + height)
+        try {
+            super.dispatchDraw(canvas)
+        } finally {
+            canvas.restoreToCount(saveCount)
+        }
     }
 }
 
@@ -582,7 +660,13 @@ private fun OsmCellTowerMap(
     val lifecycleOwner = LocalLifecycleOwner.current
 
     val mapView = remember {
-        MapView(context).apply {
+        ClippedMapView(context).apply {
+            // Strictly clip Android View & disable osmdroid built-in +/- white zoom buttons
+            clipChildren = true
+            clipToPadding = true
+            outlineProvider = ViewOutlineProvider.BOUNDS
+            clipToOutline = true
+            zoomController.setVisibility(CustomZoomButtonsController.Visibility.NEVER)
             // Lifecycle and detach are explicitly managed in DisposableEffect (pause before single detach)
             setDestroyMode(false)
             setTileSource(TileSourceFactory.MAPNIK)
