@@ -2,7 +2,7 @@
 
 **44 Integrated Pro Features • Floor Plan Wi-Fi Heatmaps (IDW + PNG) • Geiger Audio Signal Finder • 802.11k/v/r/PMF/MLO/DFS • Offline Wi-Fi QR • Bufferbloat (A+–F) & WAN/LAN Mini-iPerf • LAN Intruder Watchlist • Continuous Host Watcher • Visual Traceroute & Path MTU • SSL/TLS, CGNAT & Router Vulnerability Auditor • 5G/LTE Antenna Alignment Compass & Sector Cones • RF Calculator • Home Screen Widget • CSV / JSON / GeoJSON / KML / WiGLE / Report**
 
-[English](#english) · [Latviešu](#latviešu) · [Research & All 44 Features](docs/RESEARCH_AND_FEATURES.md) · [Privacy Policy](PRIVACY.md)
+[English](#english) · [Latviešu](#latviešu) · [Download APK (Releases)](https://github.com/viktors1982/WiCellLog/releases/latest) · [Research & All 44 Features](docs/RESEARCH_AND_FEATURES.md) · [Privacy Policy](PRIVACY.md)
 
 > Native Android application built with **Kotlin 2.0**, **Jetpack Compose (Material 3 + OLED Pure Black `#000000`)**, **Room SQLite v2 (`exportSchema = true`, verified `MIGRATION_1_2`)**, **DataStore**, **WorkManager**, **osmdroid (OpenStreetMap, zero API keys)**, and a **Live Home Screen Widget**. Targets **Android 16 (`compileSdk / targetSdk 36`)** and supports **Android 8.0+ (API 26+)** with zero ads, zero subscriptions, English default UI, and full **Latvian (`lv`)** localization.
 
@@ -47,6 +47,10 @@
 | CI & Testing | GitHub Actions (`android-ci.yml`), JUnit 4, Kotlin Coroutines Test |
 | Compatibility | `minSdk 26` (Android 8.0) → `compileSdk / targetSdk 36` (Android 16) |
 
+### Direct APK Download (No Android Studio Required)
+
+Download the latest auto-built installable `.apk` directly on your Android phone from **[GitHub Releases](https://github.com/viktors1982/WiCellLog/releases/latest)** (tap `WiCellLog-v*-debug.apk` under **Assets**).
+
 ### Building & Testing
 
 ```bash
@@ -84,3 +88,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 4. **Drive-Test žurnalēšana, sākuma ekrāna logrīks, peldošais RF HUD un eksports**
    - Fona Drive-Test sesijas, **sākuma ekrāna RF logrīks**, **peldošais RF HUD**, Quick Settings flīze un eksports uz **CSV**, **JSON**, **GeoJSON**, **KML**, **WiGLE v1.4 CSV**, **Heatmap PNG** un **Markdown diagnostikas atskaiti**.
+
+### Tiešā APK lejupielāde (bez Android Studio)
+
+Lejupielādē gatavu `.apk` pa tiešo Android telefonā sadaļā **[GitHub Releases](https://github.com/viktors1982/WiCellLog/releases/latest)** *(spied uz `WiCellLog-v*-debug.apk` pie **Assets**)*.
