@@ -163,3 +163,30 @@ data class NetworkSnapshotEntity(
     val bufferbloatGrade: String = "",
     val overallScore: Int = 0
 )
+
+@Entity(
+    tableName = "security_audit_history",
+    indices = [Index(value = ["timestampMs"])]
+)
+data class SecurityAuditHistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val timestampMs: Long,
+    val category: String,
+    val targetLabel: String,
+    val score: Int,
+    val grade: String,
+    val criticalCount: Int,
+    val summary: String
+)
+
+@Entity(tableName = "gateway_baselines")
+data class GatewayBaselineEntity(
+    @PrimaryKey val ssidKey: String,
+    val gatewayIp: String,
+    val bssid: String,
+    val vendor: String,
+    val tlsFingerprint: String = "",
+    val baselineRttMs: Double? = null,
+    val firstSeenMs: Long,
+    val updatedAtMs: Long
+)

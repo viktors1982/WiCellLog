@@ -159,4 +159,33 @@ interface WiCellDao {
 
     @Query("DELETE FROM network_snapshots WHERE id = :id")
     suspend fun deleteSnapshot(id: Long)
+
+    // v4.0 Feature #94: Security Audit History & Trend Tracker
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSecurityAudit(entry: SecurityAuditHistoryEntity): Long
+
+    @Query("SELECT * FROM security_audit_history ORDER BY timestampMs DESC LIMIT :limit")
+    fun observeSecurityAuditHistory(limit: Int = 60): Flow<List<SecurityAuditHistoryEntity>>
+
+    @Query("SELECT * FROM security_audit_history ORDER BY timestampMs DESC")
+    suspend fun getAllSecurityAudits(): List<SecurityAuditHistoryEntity>
+
+    @Query("DELETE FROM security_audit_history WHERE id = :id")
+    suspend fun deleteSecurityAudit(id: Long)
+
+    @Query("DELETE FROM security_audit_history")
+    suspend fun clearSecurityAudits()
+
+    // v4.0 Feature #78: Gateway Identity Baseline Watchdog
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertGatewayBaseline(baseline: GatewayBaselineEntity)
+
+    @Query("SELECT * FROM gateway_baselines WHERE ssidKey = :ssidKey LIMIT 1")
+    suspend fun findGatewayBaseline(ssidKey: String): GatewayBaselineEntity?
+
+    @Query("SELECT * FROM gateway_baselines ORDER BY updatedAtMs DESC")
+    fun observeGatewayBaselines(): Flow<List<GatewayBaselineEntity>>
+
+    @Query("DELETE FROM gateway_baselines WHERE ssidKey = :ssidKey")
+    suspend fun deleteGatewayBaseline(ssidKey: String)
 }

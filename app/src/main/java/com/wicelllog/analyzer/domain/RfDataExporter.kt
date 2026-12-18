@@ -3,6 +3,7 @@ package com.wicelllog.analyzer.domain
 import com.wicelllog.analyzer.data.local.CellTowerEntity
 import com.wicelllog.analyzer.data.local.KnownLanDeviceEntity
 import com.wicelllog.analyzer.data.local.RfSampleEntity
+import com.wicelllog.analyzer.data.local.SecurityAuditHistoryEntity
 import com.wicelllog.analyzer.data.model.CellCongestionEstimate
 import com.wicelllog.analyzer.data.model.CellTowerSnapshot
 import com.wicelllog.analyzer.data.model.DeviceGeoPoint
@@ -38,7 +39,7 @@ object RfDataExporter {
         deviceGeo: DeviceGeoPoint?,
         writer: Writer
     ) {
-        writer.appendLine("WigleWifi-1.4,appRelease=3.0.0,model=Android,release=16,device=WiCellLog,display=WiCellLog,board=Android,brand=WiCellLog")
+        writer.appendLine("WigleWifi-1.4,appRelease=4.0.0,model=Android,release=16,device=WiCellLog,display=WiCellLog,board=Android,brand=WiCellLog")
         writer.appendLine("MAC,SSID,AuthMode,FirstSeen,Channel,RSSI,CurrentLatitude,CurrentLongitude,AltitudeMeters,AccuracyMeters,Type")
 
         val capsByBssid = scanAps.associate { it.bssid.uppercase(Locale.US) to it.capabilities.ifBlank { "[${it.security.label}]" } }
@@ -334,6 +335,52 @@ object RfDataExporter {
         append(""""cellular":{"connected":${cell != null},"operator":${jsonStr(cell?.operatorName.orEmpty())},"gen":${jsonStr(cell?.generation?.shortLabel.orEmpty())},"band":${jsonStr(cell?.bandInfo?.bandName.orEmpty())},"rsrpDbm":${cell?.primarySignalDbm ?: "null"},"rsrqDb":${cell?.rsrqDb ?: "null"},"sinrDb":${cell?.sinrDb ?: "null"},"ci":${cell?.ci ?: "null"},"pci":${cell?.pciOrPsc ?: "null"},"ntn":${cell?.isNonTerrestrialNetwork == true},"congestionLoadPct":${congestion?.loadPercent ?: "null"}},""")
         append(""""lan":{"knownDeviceCount":$lanDeviceCount}""")
         append("}")
+    }
+
+    /**
+     * Feature #94: Exports persisted Room v4 Security Audit History to structured JSON.
+     */
+    fun exportSecurityAuditHistoryJson(
+        audits: List<SecurityAuditHistoryEntity>,
+        writer: Writer
+    ) {
+        writer.append("{\"schema\":\"WiCellLog-SecurityAudit-1.0\",\"count\":${audits.size},\"audits\":[")
+        audits.forEachIndexed { idx, a ->
+            if (idx > 0) writer.append(',')
+            writer.append(
+                """{"id":${a.id},"timestampMs":${a.timestampMs},"timestampIso":${jsonStr(isoFormatter.format(Instant.ofEpochMilli(a.timestampMs)))},"category":${jsonStr(a.category)},"target":${jsonStr(a.targetLabel)},"score":${a.score},"grade":${jsonStr(a.grade)},"criticalCount":${a.criticalCount},"summary":${jsonStr(a.summary)}}"""
+            )
+        }
+        writer.append("]}\n")
+        writer.flush()
+    }
+
+    /**
+     * Feature #94: Generates a shareable Markdown Security Posture & Audit Trail report.
+     */
+    fun buildSecurityPostureMarkdownReport(
+        wifi: WifiConnectionInfo,
+        audits: List<SecurityAuditHistoryEntity>
+    ): String = buildString {
+        appendLine("# WiCellLog v4.0 Security & Hardening Posture Report")
+        appendLine()
+        if (wifi.isConnected) {
+            appendLine("- **Active Wi-Fi:** `${wifi.ssid}` (${wifi.band.label} Ch ${wifi.channel}, ${wifi.securityLabel.ifBlank { "—" }})")
+            appendLine("- **Gateway / IP:** `${wifi.gatewayIp.ifBlank { "—" }}` / `${wifi.ipAddress.ifBlank { "—" }}`")
+        }
+        val avgScore = if (audits.isNotEmpty()) audits.map { it.score }.average().toInt() else null
+        val totalCrit = audits.sumOf { it.criticalCount }
+        appendLine("- **Recorded Audits:** ${audits.size} | **Avg Score:** ${avgScore?.let { "$it/100" } ?: "—"} | **Critical Findings:** $totalCrit")
+        appendLine()
+        if (audits.isNotEmpty()) {
+            appendLine("## Recent Security Audits")
+            appendLine("| Time (UTC) | Category | Target | Score | Critical | Summary |")
+            appendLine("|---|---|---|---:|---:|---|")
+            audits.take(25).forEach { a ->
+                val ts = isoFormatter.format(Instant.ofEpochMilli(a.timestampMs)).take(19).replace('T', ' ')
+                appendLine("| $ts | `${a.category}` | ${a.targetLabel.replace("|", "/")} | **${a.score}** (${a.grade}) | ${a.criticalCount} | ${a.summary.replace("|", "/")} |")
+            }
+        }
     }
 
     private fun signalHexColor(dbm: Int): String = when {

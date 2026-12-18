@@ -263,5 +263,43 @@ fun SettingsScreen(
                 }
             }
         }
+
+        // LogHub Updater Shortcut
+        item {
+            SectionCard(title = stringResource(R.string.settings_updates_section)) {
+                Text(
+                    text = stringResource(R.string.settings_check_updates_loghub_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        val hubIntent = Intent("com.loghub.suite.ACTION_CHECK_UPDATES").apply {
+                            putExtra("extra_package_id", context.packageName)
+                            putExtra("extra_auto_check", true)
+                        }
+                        val launched = runCatching {
+                            if (hubIntent.resolveActivity(context.packageManager) != null) {
+                                context.startActivity(hubIntent)
+                                true
+                            } else {
+                                false
+                            }
+                        }.getOrDefault(false)
+                        if (!launched) {
+                            runCatching {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_VIEW, "https://github.com/viktors1982/LogHub/releases".toUri())
+                                )
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.settings_check_updates_loghub))
+                }
+            }
+        }
     }
 }

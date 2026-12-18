@@ -817,4 +817,204 @@
     <string name="logs_snapshot_delta_cell">Δ Mobil.</string>
     <string name="logs_snapshot_delta_ul">Δ UL</string>
     <string name="logs_snapshot_delta_score">Δ Punkti</string>
+    <string name="settings_updates_section">Atjauninājumi (LogHub)</string>
+    <string name="settings_check_updates_loghub">Pārbaudīt atjauninājumus ar LogHub</string>
+    <string name="settings_check_updates_loghub_desc">Atver LogHub, lai pārbaudītu vai automātiski atjauninātu VoltLog, WiCellLog un VektorLog no GitHub Releases.</string>
+
+    <!-- WiCellLog v4.0 Apex Drošība, Dziļā Analīze un Optimizācija (#67–#94) -->
+    <string name="apex_audit_saved_banner">Drošības audits saglabāts (%1$s).</string>
+    <string name="apex_gw_baseline_reset_banner">Vārtejas identitātes bāze atiestatīta.</string>
+
+    <!-- Tiešraides paneļa v4.0 drošības josla -->
+    <string name="live_sec_posture_title">Drošības un aizsardzības stāvoklis</string>
+    <string name="live_sec_posture_subtitle">Zero-Trust MITM pārbaude, Android drošības audits un saglabātā vērtējumu vēsture.</string>
+    <string name="live_sec_run_mitm">MITM pārbaude</string>
+    <string name="live_sec_run_hardening">Ierīces audits</string>
+    <string name="live_sec_last_score">Pēdējais vērt.</string>
+    <string name="live_sec_audits_count">Auditi</string>
+
+    <!-- Wi-Fi v4.0 cilnes (#67–#73) -->
+    <string name="wifi_tab_rf_lab">RF Lab</string>
+    <string name="apex_wifi_beacon_title">802.11ax / Wi-Fi 7 bākas IE inspektors</string>
+    <string name="apex_wifi_beacon_subtitle">Dekodē BSS Color (1–63), TWT Responder, EHT 320 MHz / 4096-QAM, valsts kodu, PMF Required un Vendor IE.</string>
+    <string name="apex_wifi_bsscolor_title">Wi-Fi 6/6E/7 BSS Color sadursmju optimizētājs</string>
+    <string name="apex_wifi_bsscolor_subtitle">Atklāj viena kanāla BSS Color konfliktus un iesaka brīvas krāsas telpiskai atkārtotai izmantošanai.</string>
+    <string name="apex_wifi_bsscolor_score">Telp. reuse</string>
+    <string name="apex_wifi_bsscolor_rec">Iet. krāsa</string>
+    <string name="apex_wifi_bsscolor_clean">Viena kanāla BSS Color sadursmes netika konstatētas.</string>
+    <string name="apex_wifi_enterprise_title">Uzņēmuma Wi-Fi drošības matrica (75 p.)</string>
+    <string name="apex_wifi_enterprise_subtitle">Auditē WPA3-Strict pret pazemināšanas risku, PMF Required (802.11w), WPS, TKIP, Evil Twin un valsts IE.</string>
+    <string name="apex_wifi_save_audit">Saglabāt auditu vēsturē</string>
+    <string name="apex_wifi_downgrade_warn">WPA2/WPA3 pārejas pazemināšanas risks</string>
+    <string name="apex_wifi_deauth_warn">Ievainojams pret deauth (PMF nav obligāts)</string>
+    <string name="apex_mitm_title">Publiskā Wi-Fi Zero-Trust MITM un SSL-Strip detektors</string>
+    <string name="apex_mitm_subtitle">Pārbauda Captive Portal pārtveršanu, HTTP→HTTPS SSL stripping, HSTS, TLS starpniekserveri un VPN.</string>
+    <string name="apex_mitm_run">Veikt MITM un portāla pārbaudi</string>
+    <string name="apex_mitm_safe">DROŠS — MITM, SSL stripping vai svešs starpnieks nav atrasts</string>
+    <string name="apex_mitm_caution">UZMANĪBU — Captive portāls, proxy vai vājš Wi-Fi</string>
+    <string name="apex_mitm_hostile">TRAUKSME — Iespējams MITM TLS starpnieks vai SSL stripping!</string>
+    <string name="apex_mitm_offline">Bezsaistē — pieslēdzies tīklam MITM testam</string>
+    <string name="apex_mcs_title">Wi-Fi 4–7 MCS, SNR un EIRP signāla budžets</string>
+    <string name="apex_mcs_subtitle">Aprēķina EIRP, termisko troksni, SNR, maksimālo MCS (līdz 4096-QAM), PHY un reālo TCP ātrumu.</string>
+    <string name="apex_mcs_tx_hint">Tx (dBm)</string>
+    <string name="apex_mcs_gain_hint">Antena (dBi)</string>
+    <string name="apex_mcs_dist_hint">Attāl. (m)</string>
+    <string name="apex_mcs_obs_hint">Šķēršļi (dB)</string>
+    <string name="apex_multiap_title">Vairāku AP kanālu, platuma un Tx jaudas plānotājs</string>
+    <string name="apex_multiap_subtitle">Izveido bezkonfliktu 2.4/5/6 GHz PSC kanālu, BSS Color un 6 dB jaudas nobīdes plānu viesabonēšanai.</string>
+    <string name="apex_mac_privacy_title">MAC privātuma randomizācijas un skenēšanas audits</string>
+    <string name="apex_mac_privacy_subtitle">Pārbauda IEEE LAA lokāli administrēto nejaušo MAC bitu un Android Wi-Fi skenēšanas ierobežojumu.</string>
+    <string name="apex_mac_refresh">Atjaunot privātuma auditu</string>
+
+    <!-- Wi-Fi drošības matricas pārbaudes -->
+    <string name="audit_chk_wpa3">WPA3-Strict / šifrēšana</string>
+    <string name="audit_chk_pmf">PMF obligāts (802.11w)</string>
+    <string name="audit_chk_wps">WPS izslēgts</string>
+    <string name="audit_chk_tkip">Bez TKIP / WEP</string>
+    <string name="audit_chk_eviltwin">Bez Evil-Twin kloniem</string>
+    <string name="audit_chk_country">Valsts regulējuma IE</string>
+    <string name="audit_chk_vendorie">Vendor IE ekspozīcija</string>
+    <string name="audit_chk_owe">Šifrēts / OWE ēters</string>
+    <string name="audit_chk_fastroam">Moderns PHY un 11k/v/r</string>
+
+    <!-- Rīku v4.0 cilnes (#74–#87, #92, #93) -->
+    <string name="tools_tab_iot_sec">IoT un UPnP</string>
+    <string name="tools_tab_deep_sec">Dziļā drošība un BLE</string>
+    <string name="tools_tab_optimize_plus">Optimizācija+</string>
+
+    <!-- #74 UPnP IGD -->
+    <string name="apex_upnp_title">UPnP IGD aktīvo portu pāradresāciju audits</string>
+    <string name="apex_upnp_subtitle">Vaicā maršrutētāja UPnP SOAP (GetExternalIPAddress un GetGenericPortMappingEntry), atklājot atvērtos WAN portus.</string>
+    <string name="apex_upnp_run">Auditēt UPnP portu pāradresācijas</string>
+    <string name="apex_upnp_none">UPnP IGD ir izslēgts vai nav sasniedzams uz vārtejas (laba drošība).</string>
+    <string name="apex_upnp_no_maps">UPnP IGD aktīvs uz vārtejas, 0 aktīvu portu pāradresāciju.</string>
+
+    <!-- #75 Slēptās IP kameras / ONVIF / RTSP -->
+    <string name="apex_cam_title">Slēpto IP kameru, ONVIF un RTSP detektors</string>
+    <string name="apex_cam_subtitle">Sūta ONVIF WS-Discovery (UDP:3702) + aktīvas RTSP OPTIONS (:554/:8554) un ražotāja OUI pārbaudes.</string>
+    <string name="apex_cam_run">Meklēt IP kameras tīklā</string>
+    <string name="apex_cam_none">Lokālajā tīklā netika atrastas IP kameras, ONVIF vai RTSP plūsmas.</string>
+
+    <!-- #76 un #77 Dziļais IoT protokolu un CVE audits -->
+    <string name="apex_iot_title">Dziļais IoT/OT protokolu un bezsaistes CVE audits</string>
+    <string name="apex_iot_subtitle">Drošas protokolu pārbaudes: MQTT (:1883), SNMPv2c (:161), ADB Wi-Fi (:5555), Modbus (:502), NetBIOS (:137), SMBv1 (:445) + 20 CVE/KEV paraksti.</string>
+    <string name="apex_iot_target_hint">Papildu IP (automātiski skenē vārteju un LAN ierīces)</string>
+    <string name="apex_iot_run">Veikt IoT protokolu un CVE auditu</string>
+    <string name="apex_iot_clean">Nav konstatēts anonīms MQTT, SNMP, ADB, Modbus, SMBv1 vai zināmi baneru CVE.</string>
+
+    <!-- #78 Vārtejas dreifs un #79 Klientu izolācija -->
+    <string name="apex_gw_drift_title">Vārtejas identitātes un ARP viltošanas sargs</string>
+    <string name="apex_gw_drift_subtitle">Salīdzina pašreizējo vārtejas IP, AP BSSID, OUI ražotāju, HTTPS SHA-256 un RTT ar saglabāto bāzi.</string>
+    <string name="apex_gw_drift_run">Pārbaudīt vārtejas identitāti</string>
+    <string name="apex_gw_drift_reset">Atiestatīt bāzi</string>
+    <string name="apex_gw_drift_ok">Vārtejas identitāte sakrīt ar saglabāto bāzi.</string>
+    <string name="apex_gw_drift_first">Saglabāta pirmā bāzes identitāte šim tīklam.</string>
+    <string name="apex_gw_drift_warn">BRĪDINĀJUMS: Vārtejas identitātes maiņa — iespējama ARP viltošana vai svešs maršrutētājs!</string>
+
+    <string name="apex_isolation_title">LAN klientu izolācijas un sāniskā riska tests</string>
+    <string name="apex_isolation_subtitle">Pārbauda, vai viesu/publiskais Wi-Fi bloķē redzamību starp kaimiņu LAN ierīcēm un multicast.</string>
+    <string name="apex_isolation_run">Pārbaudīt klientu izolāciju</string>
+    <string name="apex_isolation_isolated">Izolēts — citas LAN ierīces un multicast nav redzami</string>
+    <string name="apex_isolation_partial">Daļēja — redzami lokālie multicast servisi</string>
+    <string name="apex_isolation_exposed">Nav izolēts — sasniedzamas %1$d citas LAN ierīces</string>
+    <string name="apex_isolation_unknown">Vispirms veic LAN skenēšanu Wi-Fi tīklā</string>
+
+    <!-- #80 Dziļais TLS un #81 Dziļā domēna drošība -->
+    <string name="apex_tls_deep_title">Dziļais TLS 1.0–1.3 pazemināšanas, ķēdes, CT un OCSP audits</string>
+    <string name="apex_tls_deep_subtitle">Pārbauda novecojuša TLS 1.0/1.1 pieņemšanu, TLS 1.3, PFS, atslēgas garumu, ķēdi, CT SCT un OCSP.</string>
+    <string name="apex_tls_deep_run">Veikt dziļo TLS protokolu auditu</string>
+
+    <string name="apex_domain_deep_title">Domēna dziļā drošība (MTA-STS, BIMI, DANE, security.txt)</string>
+    <string name="apex_domain_deep_subtitle">Pārbauda _mta-sts politiku, BIMI logotipu, _443._tcp TLSA DANE, /.well-known/security.txt un HSTS Preload.</string>
+    <string name="apex_domain_deep_run">Veikt dziļo domēna auditu</string>
+
+    <!-- #92 Android ierīces drošības audits -->
+    <string name="apex_device_title">Android ierīces un tīkla aizsardzības audits</string>
+    <string name="apex_device_subtitle">Pārbauda drošības ielāpa vecumu, lietotāja instalētos MITM CA, sistēmas proxy, Privāto DNS, VPN, ADB un MAC.</string>
+    <string name="apex_device_run">Auditēt ierīces drošību</string>
+    <string name="hard_chk_patch">Drošības ielāpa datums</string>
+    <string name="hard_chk_user_ca">Lietotāja saknes CA</string>
+    <string name="hard_chk_proxy">Sistēmas HTTP starpnieks</string>
+    <string name="hard_chk_private_dns">Privātais DNS (DoT)</string>
+    <string name="hard_chk_vpn">VPN tuneļa aizsardzība</string>
+    <string name="hard_chk_adb">USB / bezvadu ADB</string>
+    <string name="hard_chk_mac">Wi-Fi MAC privātums</string>
+
+    <!-- #93 BLE anti-izsekošanas un 2.4 GHz skeneris -->
+    <string name="apex_ble_title">BLE izsekotāju un 2.4 GHz līdzāspastāvēšanas skeneris</string>
+    <string name="apex_ble_subtitle">Pēc izvēles skenē AirTag / Find My, Samsung SmartTag, Tile, Google Find My, Chipolo un Flipper Zero + 2.4 GHz ietekmi.</string>
+    <string name="apex_ble_run">Skenēt tuvējo BLE (4.5s)</string>
+    <string name="apex_ble_grant_perm">Piešķirt Bluetooth skenēšanas atļauju</string>
+    <string name="apex_ble_trackers">Izsekotāji</string>
+    <string name="apex_ble_total">BLE ierīces</string>
+    <string name="apex_ble_ism_impact">2.4G ietekme</string>
+    <string name="apex_ble_none">Tuvumā BLE izsekotāji netika atrasti.</string>
+
+    <!-- #82–#87 Optimizācija+ cilne -->
+    <string name="apex_rpm_title">IETF RFC 9657 atsaucība (RPM slodzē)</string>
+    <string name="apex_rpm_subtitle">Mēra ciklus minūtē (RPM) noslogota kanāla apstākļos — Apple networkQuality / Cloudflare metodika.</string>
+    <string name="apex_rpm_run">Sākt RFC 9657 RPM testu</string>
+    <string name="apex_rpm_idle">Brīvais RPM</string>
+    <string name="apex_rpm_working">Slodzes RPM</string>
+
+    <string name="apex_he_title">IPv6 pret IPv4 Happy Eyeballs (RFC 8305) sacensība</string>
+    <string name="apex_he_subtitle">Salīdzina neatkarīgus IPv4 un IPv6 TCP + TLS + HTTP TTFB ceļus, atklājot lēnu vai bojātu IPv6.</string>
+    <string name="apex_he_run">Salīdzināt IPv6 pret IPv4</string>
+    <string name="apex_he_v6_faster">IPv6 ir ātrāks</string>
+    <string name="apex_he_v4_faster">IPv4 ir ātrāks</string>
+    <string name="apex_he_parity">Līdzvērtīgs Dual-Stack (IPv6 prioritāte)</string>
+    <string name="apex_he_v6_broken">Bojāts IPv6 ceļš (atkāpjas uz IPv4)</string>
+    <string name="apex_he_v4_only">Tikai IPv4 ceļš</string>
+    <string name="apex_he_offline">Bezsaistē / nesasniedzams</string>
+
+    <string name="apex_quic_title">HTTP/3 QUIC (UDP:443) sasniedzamības pārbaude</string>
+    <string name="apex_quic_subtitle">Nosūta 1200 baitu RFC 9000 QUIC Version-Negotiation paketi, lai pārbaudītu UDP:443 caurlaidību.</string>
+    <string name="apex_quic_run">Pārbaudīt HTTP/3 QUIC UDP:443</string>
+    <string name="apex_quic_ok">QUIC / HTTP3 sasniedzams (%1$s ms)</string>
+    <string name="apex_quic_blocked">UDP:443 bloķēts vai nav QUIC atbildes</string>
+
+    <string name="apex_sqm_title">OpenWrt / maršrutētāja SQM (CAKE) kalkulators</string>
+    <string name="apex_sqm_subtitle">Aprēķina optimālos Ingress/Egress kbps, virsgalvas baitus un gatavu OpenWrt / MikroTik CAKE konfigurāciju.</string>
+    <string name="apex_sqm_dl_hint">Izmērītais DL (Mbps)</string>
+    <string name="apex_sqm_ul_hint">Izmērītais UL (Mbps)</string>
+    <string name="apex_sqm_autofill">Aizpildīt no ātruma testa</string>
+    <string name="apex_sqm_autorate_note">Mainīga ātruma pieslēgums: ieteicams ieslēgt cake-autorate.</string>
+
+    <string name="apex_vpn_title">WireGuard / OpenVPN / IPsec MTU un MSS optimizētājs</string>
+    <string name="apex_vpn_subtitle">Novērš VPN pakešu fragmentāciju, aprēķinot precīzu tuneļa MTU un TCP MSS ierobežojumu.</string>
+    <string name="apex_vpn_underlay_hint">Ceļa MTU (piem., 1500 vai 1492)</string>
+    <string name="apex_vpn_outer_v6">Ārējais IPv6 (+20B)</string>
+    <string name="apex_vpn_autofill">Aizpildīt no PMTUD</string>
+
+    <string name="apex_vlan_title">VLAN tīkla segmentācijas plānotājs</string>
+    <string name="apex_vlan_subtitle">Zero-Trust mājas/homelab RFC 1918 VLAN plāns: uzticamais, IoT, viesu, kameru un pārvaldības tīkls.</string>
+
+    <!-- Mobilā tīkla v4.0 RF ekspertīzes cilne (#88–#91) -->
+    <string name="cell_tab_forensics">Ekspertīze</string>
+    <string name="apex_pci_title">5G/LTE PCI Mod-3 / Mod-6 / Mod-30 un Pilot Pollution</string>
+    <string name="apex_pci_subtitle">Atklāj 3GPP references signālu apakšnesēju sadursmes un pārmērīgu šūnu pārklāšanos, kas samazina SINR.</string>
+    <string name="apex_pci_clean">Apkalpojošajā frekvencē PCI sadursmes vai Pilot Pollution nav konstatētas.</string>
+    <string name="apex_pci_pollution_alert">PILOT POLLUTION: %1$d spēcīgas konkurējošas šūnas 6 dB robežās no apkalpojošā RSRP!</string>
+
+    <string name="apex_cell_anom_title">Mobilā tīkla 2G pazemināšanas un anomāliju sargs</string>
+    <string name="apex_cell_anom_subtitle">Brīdina par piespiedu 2G pāreju, spēcīgu nezināmu torni, 0 kaimiņu izolāciju un strauju TAC maiņu.</string>
+    <string name="apex_cell_anom_disclaimer">Android bez-root ierobežojums: analizē tikai publiskās Telephony heiristikas. Galīgai bāzes joslas NAS/RRC IMSI-catcher pārbaudei nepieciešama ārēja modema aparatūra (piem., EFF Rayhunter).</string>
+    <string name="apex_cell_anom_clean">Pašreizējā telemetrijā mobilā tīkla drošības anomālijas nav konstatētas.</string>
+    <string name="apex_cell_anom_save">Saglabāt anomāliju auditu</string>
+
+    <string name="apex_downtilt_title">Virziena antenas slīpuma un radio horizonta kalkulators</string>
+    <string name="apex_downtilt_subtitle">Aprēķina optimālo noliekuma leņķi, 3 dB pārklājuma zonu, radio horizontu un Zemes izliekumu.</string>
+    <string name="apex_downtilt_dist_hint">Attālums (km)</string>
+    <string name="apex_downtilt_bw_hint">Vert. stars (°)</string>
+    <string name="apex_downtilt_autofill">Aizpildīt no torņa</string>
+
+    <string name="apex_cell_budget_title">5G/LTE termiskā trokšņa līmenis un modulācijas rezerve</string>
+    <string name="apex_cell_budget_subtitle">Aprēķina nesēja termisko troksni, aktīvo QAM līmeni, rezervi līdz pārtraukumam un dB līdz nākamajai modulācijai.</string>
+
+    <!-- Žurnālu v4.0 drošības auditu vēsture (#94) -->
+    <string name="apex_sec_history_title">Drošības auditu vēsture un dinamika</string>
+    <string name="apex_sec_history_subtitle">Room v4 saglabātā Wi-Fi, MITM, UPnP, IoT, TLS, domēna, ierīces un mobilā tīkla drošības vēsture.</string>
+    <string name="apex_sec_export_json">Drošības JSON</string>
+    <string name="apex_sec_share_report">Drošības atskaite (.md)</string>
+    <string name="apex_sec_no_audits">Vēl nav saglabāts neviens drošības audits — palaid jebkuru drošības pārbaudi Wi-Fi, Rīku vai Mobilajā sadaļā.</string>
 </resources>

@@ -135,6 +135,9 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
         stringResource(R.string.tools_tab_speed),
         stringResource(R.string.tools_tab_trace),
         stringResource(R.string.tools_tab_security),
+        stringResource(R.string.tools_tab_iot_sec),
+        stringResource(R.string.tools_tab_deep_sec),
+        stringResource(R.string.tools_tab_optimize_plus),
         stringResource(R.string.tools_tab_dns_pro),
         stringResource(R.string.tools_tab_gaming_web),
         stringResource(R.string.tools_tab_ports),
@@ -219,7 +222,7 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                                 .clickable {
                                     targetInput = host.ipAddress
                                     viewModel.setPortTarget(host.ipAddress)
-                                    selectedTab = 7
+                                    selectedTab = 10
                                 },
                             colors = CardDefaults.cardColors(
                                 containerColor = if (host.isNewIntruder) {
@@ -354,10 +357,13 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
             2 -> SpeedAndLanBenchTab(viewModel = viewModel)
             3 -> TraceAndMtuTab(viewModel = viewModel)
             4 -> SecurityAuditToolsTab(viewModel = viewModel)
-            5 -> DnsProToolsTab(viewModel = viewModel)
-            6 -> GamingAndWebToolsTab(viewModel = viewModel)
+            5 -> IotAndUpnpSecurityTab(viewModel = viewModel)
+            6 -> DeepSecAndBleTab(viewModel = viewModel)
+            7 -> OptimizePlusTab(viewModel = viewModel)
+            8 -> DnsProToolsTab(viewModel = viewModel)
+            9 -> GamingAndWebToolsTab(viewModel = viewModel)
 
-            7 -> {
+            10 -> {
                 // TCP PORT SCANNER & BANNER GRABBER
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -456,7 +462,7 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                 }
             }
 
-            8 -> {
+            11 -> {
                 // mDNS / BONJOUR & SSDP / UPnP SERVICE BROWSER
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -510,7 +516,7 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                 }
             }
 
-            9 -> {
+            12 -> {
                 // PING & JITTER + DNS RESOLVER BENCHMARK
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -639,7 +645,7 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                 }
             }
 
-            10 -> {
+            13 -> {
                 // WAKE-ON-LAN + CIDR SUBNET CALCULATOR + IPv6/BDP + ON-DEMAND PUBLIC IP + RDAP/WHOIS
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),

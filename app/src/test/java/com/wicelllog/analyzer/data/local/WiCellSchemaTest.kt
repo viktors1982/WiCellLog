@@ -189,4 +189,77 @@ class WiCellSchemaTest {
         assertEquals("MIGRATION_2_3 schema must match exported v3 schema exactly", freshV3Schema, migratedFromV2)
         assertEquals("Chained v1->v2->v3 schema must match exported v3 schema exactly", freshV3Schema, migratedFromV1)
     }
+
+    @Test
+    fun roomExportedV4SchemaAndMigration3To4MatchInRealSqlite() {
+        val v1File = File("schemas/com.wicelllog.analyzer.data.local.WiCellDatabase/1.json")
+        val v3File = File("schemas/com.wicelllog.analyzer.data.local.WiCellDatabase/3.json")
+        val v4File = File("schemas/com.wicelllog.analyzer.data.local.WiCellDatabase/4.json")
+        assertTrue("Room schema 4.json must be exported at ${v4File.absolutePath}", v4File.exists())
+
+        fun snapshotSchema(conn: java.sql.Connection): Map<String, String> {
+            val map = sortedMapOf<String, String>()
+            conn.createStatement().use { stmt ->
+                val rs = stmt.executeQuery("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY type, name")
+                while (rs.next()) {
+                    map["${rs.getString(1)}:${rs.getString(2)}"] = rs.getString(3)
+                        .replace("IF NOT EXISTS ", "")
+                        .replace("`", "")
+                        .replace(Regex("\\s+"), " ")
+                        .trim()
+                }
+            }
+            return map
+        }
+
+        // 1. Fresh v4 DB from 4.json
+        val freshV4Schema = DriverManager.getConnection("jdbc:sqlite::memory:").use { conn ->
+            conn.createStatement().use { stmt ->
+                val count = executeRoomSchemaJson(v4File, stmt)
+                assertTrue("Expected >= 18 DDL statements in v4 schema, got $count", count >= 18)
+            }
+            snapshotSchema(conn)
+        }
+
+        // 2. Upgraded v3 DB + MIGRATION_3_4_STATEMENTS (preserving v3 rows)
+        val migratedFromV3 = DriverManager.getConnection("jdbc:sqlite::memory:").use { conn ->
+            conn.createStatement().use { stmt ->
+                executeRoomSchemaJson(v3File, stmt)
+                stmt.execute(
+                    """INSERT INTO network_snapshots (label, timestampMs, wifiSsid, wifiBand, wifiChannel, wifiRssiDbm, wifiLinkMbps, cellGen, cellBand, cellRsrpDbm, cellSinrDb, pingAvgMs, pingJitterMs, pingLossPct, downloadMbps, uploadMbps, bufferbloatGrade, overallScore)
+                       VALUES ('Baseline', 1750000000000, 'Home5G', '5 GHz', 36, -58, 866, '5G SA', 'n78', -88, 16, 14.0, 2.0, 0.0, 350.0, 80.0, 'A', 90)"""
+                )
+                WiCellDatabase.MIGRATION_3_4_STATEMENTS.forEach { stmt.execute(it) }
+                stmt.execute(
+                    """INSERT INTO security_audit_history (timestampMs, category, targetLabel, score, grade, criticalCount, summary)
+                       VALUES (1750000000000, 'PUBLIC_WIFI_MITM', 'Home5G', 96, 'A+', 0, 'SAFE')"""
+                )
+                stmt.execute(
+                    """INSERT INTO gateway_baselines (ssidKey, gatewayIp, bssid, vendor, tlsFingerprint, baselineRttMs, firstSeenMs, updatedAtMs)
+                       VALUES ('Home5G|192.168.1.1', '192.168.1.1', 'AA:BB:CC:DD:EE:01', 'MikroTik', 'AB:CD', 2.4, 1750000000000, 1750000000000)"""
+                )
+                val rsSnap = stmt.executeQuery("SELECT COUNT(*) FROM network_snapshots")
+                assertTrue(rsSnap.next() && rsSnap.getInt(1) == 1)
+                val rsAudit = stmt.executeQuery("SELECT COUNT(*) FROM security_audit_history WHERE score = 96")
+                assertTrue(rsAudit.next() && rsAudit.getInt(1) == 1)
+                val rsGw = stmt.executeQuery("SELECT COUNT(*) FROM gateway_baselines WHERE vendor = 'MikroTik'")
+                assertTrue(rsGw.next() && rsGw.getInt(1) == 1)
+            }
+            snapshotSchema(conn)
+        }
+
+        // 3. Full v1 -> v2 -> v3 -> v4 chained migration
+        val migratedFromV1 = DriverManager.getConnection("jdbc:sqlite::memory:").use { conn ->
+            conn.createStatement().use { stmt ->
+                executeRoomSchemaJson(v1File, stmt)
+                WiCellDatabase.MIGRATION_1_2_STATEMENTS.forEach { stmt.execute(it) }
+                WiCellDatabase.MIGRATION_2_3_STATEMENTS.forEach { stmt.execute(it) }
+                WiCellDatabase.MIGRATION_3_4_STATEMENTS.forEach { stmt.execute(it) }
+            }
+            snapshotSchema(conn)
+        }
+
+        assertEquals("MIGRATION_3_4 schema must match exported v4 schema exactly", freshV4Schema, migratedFromV3)
+        assertEquals("Chained v1->v2->v3->v4 schema must match exported v4 schema exactly", freshV4Schema, migratedFromV1)
+    }
 }

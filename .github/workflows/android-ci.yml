@@ -11,6 +11,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: android-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build-and-test:
     name: Unit Tests, Lint, APK & AAB
@@ -34,8 +38,148 @@ jobs:
         with:
           gradle-version: '8.11.1'
 
+      - name: Cache CI debug keystore for consistent updates
+        uses: actions/cache@v6
+        with:
+          path: ~/.android/debug.keystore
+          key: wicelllog-ci-debug-keystore-v1
+
+      - name: Configure optional release signing from GitHub Secrets
+        id: signing
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PW: ${{ secrets.RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          KEY_PW: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$STORE_PW" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PW" ]; then
+            printf '%s' "$KEYSTORE_B64" | base64 -d > release-upload.jks
+            cat > keystore.properties <<EOF
+          storeFile=release-upload.jks
+          storePassword=$STORE_PW
+          keyAlias=$KEY_ALIAS
+          keyPassword=$KEY_PW
+          EOF
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "Release signing configured from GitHub Secrets."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "Release signing secrets not set — publishing direct debug APK to GitHub Releases."
+          fi
+
       - name: Run unit tests, Android Lint, debug APK, and minified release APK/AAB verification
         run: gradle testDebugUnitTest lintDebug assembleDebug assembleRelease bundleRelease --stacktrace
+
+      - name: Publish direct-download APK and update.json to GitHub Releases
+        if: (github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))) || github.event_name == 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IS_SIGNED: ${{ steps.signing.outputs.signed }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          VERSION="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' app/build.gradle.kts | head -n 1)"
+          VERSION_CODE="$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' app/build.gradle.kts | head -n 1)"
+          if [ -z "$VERSION" ]; then
+            echo "::error::Could not determine versionName from app/build.gradle.kts"
+            exit 1
+          fi
+
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+          else
+            TAG="v${VERSION}"
+          fi
+
+          mkdir -p dist
+          if [ "$IS_SIGNED" = "true" ] && [ -f "app/build/outputs/apk/release/app-release.apk" ]; then
+            BUILD_TYPE="release"
+            APP_ID="com.wicelllog.analyzer"
+            APK_NAME="WiCellLog-${TAG}-release.apk"
+            cp "app/build/outputs/apk/release/app-release.apk" "dist/${APK_NAME}"
+            BUILD_NOTE="Signed minified Release APK (recommended)"
+          else
+            BUILD_TYPE="debug"
+            APP_ID="com.wicelllog.analyzer.debug"
+            APK_SRC="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -type f | head -n 1)"
+            if [ -z "$APK_SRC" ] || [ ! -f "$APK_SRC" ]; then
+              echo "::error::Debug APK not found under app/build/outputs/apk/debug"
+              exit 1
+            fi
+            APK_NAME="WiCellLog-${TAG}-debug.apk"
+            cp "$APK_SRC" "dist/${APK_NAME}"
+            BUILD_NOTE="Direct Debug APK (cached CI debug key)"
+          fi
+
+          SHA256="$(sha256sum "dist/${APK_NAME}" | awk '{print $1}')"
+          APK_SIZE="$(stat -c%s "dist/${APK_NAME}")"
+          SHORT_SHA="${GITHUB_SHA::7}"
+          BUILD_DATE="$(date -u +'%Y-%m-%d %H:%M UTC')"
+          PUBLISHED_AT="$(date -u +'%Y-%m-%dT%H:%M:%SZ')"
+          APK_URL="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}/${APK_NAME}"
+
+          cat > dist/release-notes.md <<EOF
+          ## WiCellLog ${TAG} (build ${VERSION_CODE:-0}) — Direct Android APK Download
+
+          **${BUILD_NOTE}** — tap **\`${APK_NAME}\`** in **Assets** below directly from your Android phone to download and install (or auto-update via **LogHub**).
+
+          ### Build Info
+          - **Commit:** \`${SHORT_SHA}\`
+          - **Built:** ${BUILD_DATE}
+          - **APK SHA-256:** \`${SHA256}\`
+          - **Compatibility:** Android 8.0+ (API 26–36)
+          EOF
+
+          APP_ID="$APP_ID" TAG="$TAG" VERSION="$VERSION" VERSION_CODE="${VERSION_CODE:-0}" \
+          BUILD_TYPE="$BUILD_TYPE" APK_NAME="$APK_NAME" APK_URL="$APK_URL" APK_SIZE="$APK_SIZE" \
+          SHA256="$SHA256" SHORT_SHA="$SHORT_SHA" PUBLISHED_AT="$PUBLISHED_AT" BUILD_NOTE="$BUILD_NOTE" \
+          python3 - dist/update.json <<'PYEOF'
+          import json, os, sys
+          data = {
+              "appId": "wicelllog",
+              "applicationId": os.environ["APP_ID"],
+              "releasePackageId": "com.wicelllog.analyzer",
+              "debugPackageId": "com.wicelllog.analyzer.debug",
+              "tag": os.environ["TAG"],
+              "versionName": os.environ["VERSION"],
+              "versionCode": int(os.environ["VERSION_CODE"]),
+              "minSdk": 26,
+              "buildType": os.environ["BUILD_TYPE"],
+              "apkName": os.environ["APK_NAME"],
+              "apkUrl": os.environ["APK_URL"],
+              "apkSizeBytes": int(os.environ["APK_SIZE"]),
+              "sha256": os.environ["SHA256"],
+              "commit": os.environ["SHORT_SHA"],
+              "publishedAt": os.environ["PUBLISHED_AT"],
+              "releaseNotes": f'{os.environ["BUILD_NOTE"]} — WiCellLog {os.environ["TAG"]} (build {os.environ["VERSION_CODE"]}, commit {os.environ["SHORT_SHA"]})'
+          }
+          with open(sys.argv[1], "w", encoding="utf-8") as f:
+              json.dump(data, f, indent=2)
+              f.write("\n")
+          PYEOF
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "dist/${APK_NAME}" "dist/update.json" --clobber
+            gh release edit "$TAG" \
+              --title "WiCellLog ${TAG}" \
+              --notes-file dist/release-notes.md \
+              --latest
+          else
+            gh release create "$TAG" "dist/${APK_NAME}" "dist/update.json" \
+              --target "$GITHUB_SHA" \
+              --title "WiCellLog ${TAG}" \
+              --notes-file dist/release-notes.md \
+              --latest
+          fi
+
+      - name: Clean up temporary signing files
+        if: always()
+        shell: bash
+        run: rm -f release-upload.jks keystore.properties
 
       - name: Upload debug APK artifact
         uses: actions/upload-artifact@v7
@@ -53,64 +197,3 @@ jobs:
             app/build/reports/tests/testDebugUnitTest/
             app/build/reports/lint-results-debug.html
           if-no-files-found: ignore
-
-      - name: Publish direct-download APK to GitHub Releases
-        if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          VERSION="$(sed -n 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' app/build.gradle.kts | head -n 1)"
-          if [ -z "$VERSION" ]; then
-            echo "::error::Could not determine versionName from app/build.gradle.kts"
-            exit 1
-          fi
-
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
-            TAG="${GITHUB_REF_NAME}"
-          else
-            TAG="v${VERSION}"
-          fi
-
-          APK_SRC="$(find app/build/outputs/apk/debug -maxdepth 1 -name '*.apk' -type f | head -n 1)"
-          if [ -z "$APK_SRC" ] || [ ! -f "$APK_SRC" ]; then
-            echo "::error::Debug APK not found under app/build/outputs/apk/debug"
-            exit 1
-          fi
-
-          mkdir -p dist
-          APK_NAME="WiCellLog-${TAG}-debug.apk"
-          cp "$APK_SRC" "dist/${APK_NAME}"
-          SHA256="$(sha256sum "dist/${APK_NAME}" | awk '{print $1}')"
-          SHORT_SHA="${GITHUB_SHA::7}"
-          BUILD_DATE="$(date -u +'%Y-%m-%d %H:%M UTC')"
-
-          cat > dist/release-notes.md <<EOF
-          ## WiCellLog ${TAG} — Direct Android APK Download
-
-          Tap **\`${APK_NAME}\`** in **Assets** below directly from your Android phone to download and install (no ZIP extraction or Android Studio required).
-
-          ### Build Info
-          - **Commit:** \`${SHORT_SHA}\`
-          - **Built:** ${BUILD_DATE}
-          - **APK SHA-256:** \`${SHA256}\`
-          - **Compatibility:** Android 8.0+ (API 26–36)
-
-          > **Note / Piezīme:** This APK is automatically signed with a fresh CI debug key. If Android reports a package signature conflict when updating from an older CI debug build, uninstall the previous debug build first.
-          EOF
-
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" "dist/${APK_NAME}" --clobber
-            gh release edit "$TAG" \
-              --title "WiCellLog ${TAG}" \
-              --notes-file dist/release-notes.md \
-              --latest
-          else
-            gh release create "$TAG" "dist/${APK_NAME}" \
-              --target "$GITHUB_SHA" \
-              --title "WiCellLog ${TAG}" \
-              --notes-file dist/release-notes.md \
-              --latest
-          fi

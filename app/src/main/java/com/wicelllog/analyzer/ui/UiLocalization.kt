@@ -11,8 +11,13 @@ import com.wicelllog.analyzer.data.model.BottleneckResult
 import com.wicelllog.analyzer.data.model.BottleneckStatus
 import com.wicelllog.analyzer.data.model.CellCongestionCategory
 import com.wicelllog.analyzer.data.model.CellLookupSource
+import com.wicelllog.analyzer.data.model.ClientIsolationReport
+import com.wicelllog.analyzer.data.model.ClientIsolationStatus
 import com.wicelllog.analyzer.data.model.DnsHijackStatus
 import com.wicelllog.analyzer.data.model.FullStackActionCode
+import com.wicelllog.analyzer.data.model.HappyEyeballsVerdict
+import com.wicelllog.analyzer.data.model.HardeningCheckCode
+import com.wicelllog.analyzer.data.model.MitmVerdict
 import com.wicelllog.analyzer.data.model.NatVerdict
 import com.wicelllog.analyzer.data.model.NtnReasonCode
 import com.wicelllog.analyzer.data.model.NtnStatusReport
@@ -26,6 +31,7 @@ import com.wicelllog.analyzer.data.model.StickyClientReport
 import com.wicelllog.analyzer.data.model.StickyClientStatus
 import com.wicelllog.analyzer.data.model.StunNatType
 import com.wicelllog.analyzer.data.model.WifiAdvisorCode
+import com.wicelllog.analyzer.data.model.WifiAuditCheckCode
 import com.wicelllog.analyzer.data.model.WifiSecurityLevel
 import java.util.Locale
 
@@ -285,4 +291,54 @@ fun localizedStunNatLabel(natType: StunNatType): String = when (natType) {
     StunNatType.RESTRICTED_CONE -> stringResource(R.string.tools_stun_nat_restricted)
     StunNatType.SYMMETRIC_NAT -> stringResource(R.string.tools_stun_nat_symmetric)
     StunNatType.UDP_BLOCKED -> stringResource(R.string.tools_stun_nat_blocked)
+}
+
+@Composable
+fun localizedWifiAuditCheck(code: WifiAuditCheckCode): String = when (code) {
+    WifiAuditCheckCode.ENCRYPTION_WPA3_STRICT -> stringResource(R.string.audit_chk_wpa3)
+    WifiAuditCheckCode.PMF_REQUIRED_80211W -> stringResource(R.string.audit_chk_pmf)
+    WifiAuditCheckCode.WPS_DISABLED -> stringResource(R.string.audit_chk_wps)
+    WifiAuditCheckCode.LEGACY_CIPHER_PURGE -> stringResource(R.string.audit_chk_tkip)
+    WifiAuditCheckCode.NO_EVIL_TWIN_CLONES -> stringResource(R.string.audit_chk_eviltwin)
+    WifiAuditCheckCode.COUNTRY_CODE_CONSISTENT -> stringResource(R.string.audit_chk_country)
+    WifiAuditCheckCode.VENDOR_IE_MINIMIZED -> stringResource(R.string.audit_chk_vendorie)
+    WifiAuditCheckCode.OWE_OPEN_PROTECTION -> stringResource(R.string.audit_chk_owe)
+    WifiAuditCheckCode.BEACON_FAST_ROAM_HARDENED -> stringResource(R.string.audit_chk_fastroam)
+}
+
+@Composable
+fun localizedMitmVerdict(verdict: MitmVerdict): String = when (verdict) {
+    MitmVerdict.SAFE -> stringResource(R.string.apex_mitm_safe)
+    MitmVerdict.CAUTION -> stringResource(R.string.apex_mitm_caution)
+    MitmVerdict.HOSTILE_MITM_SUSPECTED -> stringResource(R.string.apex_mitm_hostile)
+    MitmVerdict.OFFLINE -> stringResource(R.string.apex_mitm_offline)
+}
+
+@Composable
+fun localizedHardeningCheck(code: HardeningCheckCode): String = when (code) {
+    HardeningCheckCode.SECURITY_PATCH_AGE -> stringResource(R.string.hard_chk_patch)
+    HardeningCheckCode.USER_INSTALLED_CA -> stringResource(R.string.hard_chk_user_ca)
+    HardeningCheckCode.SYSTEM_HTTP_PROXY -> stringResource(R.string.hard_chk_proxy)
+    HardeningCheckCode.PRIVATE_DNS_DOT -> stringResource(R.string.hard_chk_private_dns)
+    HardeningCheckCode.VPN_TUNNEL_ACTIVE -> stringResource(R.string.hard_chk_vpn)
+    HardeningCheckCode.ADB_DEBUGGING_STATE -> stringResource(R.string.hard_chk_adb)
+    HardeningCheckCode.WIFI_MAC_RANDOMIZED -> stringResource(R.string.hard_chk_mac)
+}
+
+@Composable
+fun localizedHappyEyeballsVerdict(verdict: HappyEyeballsVerdict): String = when (verdict) {
+    HappyEyeballsVerdict.IPV6_FASTER -> stringResource(R.string.apex_he_v6_faster)
+    HappyEyeballsVerdict.IPV4_FASTER -> stringResource(R.string.apex_he_v4_faster)
+    HappyEyeballsVerdict.PARITY -> stringResource(R.string.apex_he_parity)
+    HappyEyeballsVerdict.IPV6_BROKEN -> stringResource(R.string.apex_he_v6_broken)
+    HappyEyeballsVerdict.IPV4_ONLY -> stringResource(R.string.apex_he_v4_only)
+    HappyEyeballsVerdict.OFFLINE -> stringResource(R.string.apex_he_offline)
+}
+
+@Composable
+fun localizedClientIsolation(report: ClientIsolationReport): String = when (report.status) {
+    ClientIsolationStatus.ISOLATED -> stringResource(R.string.apex_isolation_isolated)
+    ClientIsolationStatus.PARTIAL_MULTICAST_VISIBLE -> stringResource(R.string.apex_isolation_partial)
+    ClientIsolationStatus.LATERAL_EXPOSED -> stringResource(R.string.apex_isolation_exposed, report.reachableSiblingHosts)
+    ClientIsolationStatus.UNKNOWN -> stringResource(R.string.apex_isolation_unknown)
 }

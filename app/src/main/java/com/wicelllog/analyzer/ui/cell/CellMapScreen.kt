@@ -130,6 +130,7 @@ fun CellMapScreen(viewModel: MainViewModel) {
         stringResource(R.string.cell_tab_radio),
         stringResource(R.string.cell_tab_optimize),
         stringResource(R.string.cell_tab_align),
+        stringResource(R.string.cell_tab_forensics),
         stringResource(R.string.cell_tab_db)
     )
 
@@ -512,6 +513,10 @@ fun CellMapScreen(viewModel: MainViewModel) {
             }
 
             4 -> {
+                CellForensicsTab(viewModel = viewModel)
+            }
+
+            5 -> {
                 // LOCAL TOWERS DATABASE & OFFLINE OPENCELLID CSV IMPORT
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),

@@ -1,11 +1,13 @@
 package com.wicelllog.analyzer.network
 
 import com.wicelllog.analyzer.data.local.CellTowerEntity
+import com.wicelllog.analyzer.data.local.GatewayBaselineEntity
 import com.wicelllog.analyzer.data.local.KnownLanDeviceEntity
 import com.wicelllog.analyzer.data.local.LogSessionEntity
 import com.wicelllog.analyzer.data.local.NetworkSnapshotEntity
 import com.wicelllog.analyzer.data.local.RfEventEntity
 import com.wicelllog.analyzer.data.local.RfSampleEntity
+import com.wicelllog.analyzer.data.local.SecurityAuditHistoryEntity
 import com.wicelllog.analyzer.data.local.TowerObservationEntity
 import com.wicelllog.analyzer.data.local.WatchedHostEntity
 import com.wicelllog.analyzer.data.local.WiCellDao
@@ -98,6 +100,15 @@ class CellTowerLookupServiceTest {
         override fun observeSnapshots(limit: Int): Flow<List<NetworkSnapshotEntity>> = flowOf(emptyList())
         override suspend fun getAllSnapshots(): List<NetworkSnapshotEntity> = emptyList()
         override suspend fun deleteSnapshot(id: Long) = Unit
+        override suspend fun insertSecurityAudit(entry: SecurityAuditHistoryEntity): Long = 1L
+        override fun observeSecurityAuditHistory(limit: Int): Flow<List<SecurityAuditHistoryEntity>> = flowOf(emptyList())
+        override suspend fun getAllSecurityAudits(): List<SecurityAuditHistoryEntity> = emptyList()
+        override suspend fun deleteSecurityAudit(id: Long) = Unit
+        override suspend fun clearSecurityAudits() = Unit
+        override suspend fun upsertGatewayBaseline(baseline: GatewayBaselineEntity) = Unit
+        override suspend fun findGatewayBaseline(ssidKey: String): GatewayBaselineEntity? = null
+        override fun observeGatewayBaselines(): Flow<List<GatewayBaselineEntity>> = flowOf(emptyList())
+        override suspend fun deleteGatewayBaseline(ssidKey: String) = Unit
     }
 
     @Test

@@ -17,9 +17,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         WolTargetEntity::class,
         KnownLanDeviceEntity::class,
         WatchedHostEntity::class,
-        NetworkSnapshotEntity::class
+        NetworkSnapshotEntity::class,
+        SecurityAuditHistoryEntity::class,
+        GatewayBaselineEntity::class
     ],
-    version = 3,
+    version = 4,
     exportSchema = true
 )
 abstract class WiCellDatabase : RoomDatabase() {
@@ -37,6 +39,12 @@ abstract class WiCellDatabase : RoomDatabase() {
             """CREATE INDEX IF NOT EXISTS `index_network_snapshots_timestampMs` ON `network_snapshots` (`timestampMs`)"""
         )
 
+        internal val MIGRATION_3_4_STATEMENTS = listOf(
+            """CREATE TABLE IF NOT EXISTS `security_audit_history` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `timestampMs` INTEGER NOT NULL, `category` TEXT NOT NULL, `targetLabel` TEXT NOT NULL, `score` INTEGER NOT NULL, `grade` TEXT NOT NULL, `criticalCount` INTEGER NOT NULL, `summary` TEXT NOT NULL)""",
+            """CREATE INDEX IF NOT EXISTS `index_security_audit_history_timestampMs` ON `security_audit_history` (`timestampMs`)""",
+            """CREATE TABLE IF NOT EXISTS `gateway_baselines` (`ssidKey` TEXT NOT NULL, `gatewayIp` TEXT NOT NULL, `bssid` TEXT NOT NULL, `vendor` TEXT NOT NULL, `tlsFingerprint` TEXT NOT NULL, `baselineRttMs` REAL, `firstSeenMs` INTEGER NOT NULL, `updatedAtMs` INTEGER NOT NULL, PRIMARY KEY(`ssidKey`))"""
+        )
+
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 MIGRATION_1_2_STATEMENTS.forEach { db.execSQL(it) }
@@ -46,6 +54,12 @@ abstract class WiCellDatabase : RoomDatabase() {
         val MIGRATION_2_3: Migration = object : Migration(2, 3) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 MIGRATION_2_3_STATEMENTS.forEach { db.execSQL(it) }
+            }
+        }
+
+        val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                MIGRATION_3_4_STATEMENTS.forEach { db.execSQL(it) }
             }
         }
 
@@ -59,7 +73,7 @@ abstract class WiCellDatabase : RoomDatabase() {
                     WiCellDatabase::class.java,
                     "wicelllog.db"
                 )
-                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
                     .build()
                     .also { instance = it }
             }

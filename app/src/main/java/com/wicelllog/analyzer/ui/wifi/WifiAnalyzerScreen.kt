@@ -87,7 +87,8 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
         stringResource(R.string.wifi_tab_time_graph),
         stringResource(R.string.wifi_tab_security),
         stringResource(R.string.wifi_tab_heatmap),
-        stringResource(R.string.wifi_tab_qr)
+        stringResource(R.string.wifi_tab_qr),
+        stringResource(R.string.wifi_tab_rf_lab)
     )
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -366,9 +367,13 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                                     if (ap.supports80211k) TagChip("802.11k")
                                     if (ap.supports80211v) TagChip("802.11v")
                                     if (ap.supports80211r) TagChip("802.11r")
-                                    if (ap.supportsPmf) TagChip("PMF")
+                                    if (ap.supportsPmf) TagChip(if (ap.pmfRequired) "PMF-R" else "PMF")
                                     if (ap.isDfsChannel) TagChip("DFS")
                                     if (ap.isWifi7Mlo) TagChip(if (ap.mloLinkCount > 0) "MLO ${ap.mloLinkCount}L" else "MLO")
+                                    if (ap.bssColor != null) TagChip("Color #${ap.bssColor}")
+                                    if (ap.supportsTwtResponder) TagChip("TWT")
+                                    if (ap.supports4096Qam) TagChip("4K-QAM")
+                                    if (ap.countryCode.isNotBlank()) TagChip(ap.countryCode)
                                     if (ap.qbssChannelUtilizationPct != null) {
                                         TagChip(stringResource(R.string.wifi_qbss_chip, ap.qbssChannelUtilizationPct, ap.qbssStationCount ?: 0))
                                     }
@@ -403,6 +408,10 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                     contentPadding = PaddingValues(14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    item {
+                        WifiEnterpriseAndMitmSecurityCards(viewModel = viewModel)
+                    }
+
                     item {
                         SectionCard(
                             title = stringResource(R.string.wifi_roaming_audit_title)
@@ -510,6 +519,10 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
 
             6 -> {
                 WifiQrTab(viewModel = viewModel)
+            }
+
+            7 -> {
+                WifiRfLabTab(viewModel = viewModel)
             }
         }
     }

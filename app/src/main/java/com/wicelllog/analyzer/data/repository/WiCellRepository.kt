@@ -8,11 +8,13 @@ import android.graphics.Paint
 import androidx.core.graphics.createBitmap
 import com.wicelllog.analyzer.R
 import com.wicelllog.analyzer.data.local.CellTowerEntity
+import com.wicelllog.analyzer.data.local.GatewayBaselineEntity
 import com.wicelllog.analyzer.data.local.KnownLanDeviceEntity
 import com.wicelllog.analyzer.data.local.LogSessionEntity
 import com.wicelllog.analyzer.data.local.NetworkSnapshotEntity
 import com.wicelllog.analyzer.data.local.RfEventEntity
 import com.wicelllog.analyzer.data.local.RfSampleEntity
+import com.wicelllog.analyzer.data.local.SecurityAuditHistoryEntity
 import com.wicelllog.analyzer.data.local.WatchedHostEntity
 import com.wicelllog.analyzer.data.local.WiCellDao
 import com.wicelllog.analyzer.data.local.WolTargetEntity
@@ -20,10 +22,12 @@ import com.wicelllog.analyzer.data.model.BufferbloatResult
 import com.wicelllog.analyzer.data.model.CellTowerLocation
 import com.wicelllog.analyzer.data.model.CellTowerSnapshot
 import com.wicelllog.analyzer.data.model.DeviceGeoPoint
+import com.wicelllog.analyzer.data.model.GatewayDriftReport
 import com.wicelllog.analyzer.data.model.HeatmapPoint
 import com.wicelllog.analyzer.data.model.LanHost
 import com.wicelllog.analyzer.data.model.NeighborCellSnapshot
 import com.wicelllog.analyzer.data.model.PingStats
+import com.wicelllog.analyzer.data.model.SecurityAuditCategory
 import com.wicelllog.analyzer.data.model.SignalPoint
 import com.wicelllog.analyzer.data.model.SpeedTestPhase
 import com.wicelllog.analyzer.data.model.ThroughputPoint
@@ -33,10 +37,13 @@ import com.wicelllog.analyzer.data.model.WifiConnectionInfo
 import com.wicelllog.analyzer.data.model.WifiScanAp
 import com.wicelllog.analyzer.data.model.WifiWalkPoint
 import com.wicelllog.analyzer.data.prefs.SettingsRepository
+import com.wicelllog.analyzer.domain.ApexRfSecurityEngine
 import com.wicelllog.analyzer.domain.CellTowerTriangulator
 import com.wicelllog.analyzer.domain.RfDataExporter
 import com.wicelllog.analyzer.domain.UltraRfAndCalcEngine
 import com.wicelllog.analyzer.domain.WifiHeatmapInterpolator
+import com.wicelllog.analyzer.network.ApexSecurityDiagnosticsEngine
+import com.wicelllog.analyzer.network.BleSecurityScannerEngine
 import com.wicelllog.analyzer.network.CellTowerLookupService
 import com.wicelllog.analyzer.network.CellularAnalyzerEngine
 import com.wicelllog.analyzer.network.DeviceCompassProvider
@@ -79,6 +86,8 @@ class WiCellRepository(
     val diagnostics: NetworkDiagnosticsEngine,
     val proDiagnostics: ProNetworkDiagnosticsEngine,
     val ultraDiagnostics: UltraNetworkDiagnosticsEngine,
+    val apexDiagnostics: ApexSecurityDiagnosticsEngine,
+    val bleScanner: BleSecurityScannerEngine,
     val geigerAudio: RfGeigerAudioEngine
 ) {
 
@@ -169,6 +178,8 @@ class WiCellRepository(
     val watchedHosts: Flow<List<WatchedHostEntity>> = dao.observeWatchedHosts()
     val networkSnapshots: Flow<List<NetworkSnapshotEntity>> = dao.observeSnapshots(50)
     val recentSamplesFlow: Flow<List<RfSampleEntity>> = dao.observeRecentSamples(300)
+    val securityAuditHistory: Flow<List<SecurityAuditHistoryEntity>> = dao.observeSecurityAuditHistory(60)
+    val gatewayBaselines: Flow<List<GatewayBaselineEntity>> = dao.observeGatewayBaselines()
 
     private val _isWifiLowLatencyHeld = MutableStateFlow(false)
     val isWifiLowLatencyHeld: StateFlow<Boolean> = _isWifiLowLatencyHeld.asStateFlow()
@@ -931,6 +942,111 @@ class WiCellRepository(
         val file = File(exportDir, "wicelllog_homelab_$stamp.json")
         FileWriter(file).use { it.write(jsonPayload) }
         file
+    }
+
+    // ======================== v4.0 Feature #94 & #78: Security Audit History & Gateway Baselines ========================
+
+    suspend fun recordSecurityAudit(
+        category: SecurityAuditCategory,
+        targetLabel: String,
+        score: Int,
+        grade: String,
+        criticalCount: Int,
+        summary: String
+    ) = withContext(Dispatchers.IO) {
+        dao.insertSecurityAudit(
+            SecurityAuditHistoryEntity(
+                timestampMs = System.currentTimeMillis(),
+                category = category.key,
+                targetLabel = targetLabel.ifBlank { "Device / Network" }.take(64),
+                score = score.coerceIn(0, 100),
+                grade = grade,
+                criticalCount = criticalCount.coerceAtLeast(0),
+                summary = summary.take(240)
+            )
+        )
+    }
+
+    suspend fun deleteSecurityAudit(id: Long) = withContext(Dispatchers.IO) {
+        dao.deleteSecurityAudit(id)
+    }
+
+    suspend fun clearSecurityAudits() = withContext(Dispatchers.IO) {
+        dao.clearSecurityAudits()
+    }
+
+    suspend fun checkAndRecordGatewayDrift(): GatewayDriftReport = withContext(Dispatchers.IO) {
+        val wifi = _wifiConnection.value
+        val ssid = wifi.ssid.ifBlank { "Wi-Fi" }
+        val gwIp = wifi.gatewayIp
+        val bssid = wifi.bssid
+        val vendor = wifi.vendor
+        val (tlsFp, rttMs) = apexDiagnostics.probeGatewayTlsAndRtt(gwIp)
+        val ssidKey = "${ssid.trim()}|${gwIp.trim()}"
+        val existing = dao.findGatewayBaseline(ssidKey)
+        val report = ApexRfSecurityEngine.evaluateGatewayDrift(
+            ssid = ssid,
+            gatewayIp = gwIp,
+            currentBssid = bssid,
+            currentVendor = vendor,
+            currentTlsFingerprint = tlsFp,
+            currentRttMs = rttMs,
+            baseline = existing
+        )
+        val now = System.currentTimeMillis()
+        if (existing == null && wifi.isConnected && gwIp.isNotBlank()) {
+            dao.upsertGatewayBaseline(
+                GatewayBaselineEntity(
+                    ssidKey = ssidKey,
+                    gatewayIp = gwIp,
+                    bssid = bssid,
+                    vendor = vendor,
+                    tlsFingerprint = tlsFp,
+                    baselineRttMs = rttMs,
+                    firstSeenMs = now,
+                    updatedAtMs = now
+                )
+            )
+        } else if (report.isSuspicious) {
+            dao.insertEvent(
+                RfEventEntity(
+                    timestampMs = now,
+                    category = "GATEWAY_DRIFT",
+                    title = "Gateway Identity Drift ($ssid)",
+                    details = report.driftTypes.joinToString(", ") { it.name }
+                )
+            )
+        }
+        report
+    }
+
+    suspend fun resetGatewayBaseline(ssid: String, gatewayIp: String) = withContext(Dispatchers.IO) {
+        dao.deleteGatewayBaseline("${ssid.trim()}|${gatewayIp.trim()}")
+    }
+
+    suspend fun exportSecurityAuditJsonFile(): File = withContext(Dispatchers.IO) {
+        val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val audits = dao.getAllSecurityAudits()
+        val file = File(exportDir, "wicelllog_security_audits_$stamp.json")
+        FileWriter(file).use { RfDataExporter.exportSecurityAuditHistoryJson(audits, it) }
+        file
+    }
+
+    suspend fun buildSecurityPostureMarkdown(): String = withContext(Dispatchers.IO) {
+        val audits = dao.getAllSecurityAudits()
+        RfDataExporter.buildSecurityPostureMarkdownReport(_wifiConnection.value, audits)
+    }
+
+    suspend fun logCellAnomalyEvent(riskSummary: String) = withContext(Dispatchers.IO) {
+        dao.insertEvent(
+            RfEventEntity(
+                timestampMs = System.currentTimeMillis(),
+                category = "CELL_ANOMALY",
+                title = "Cellular Security Anomaly",
+                details = riskSummary.take(200)
+            )
+        )
     }
 
     suspend fun pruneOldData(retentionDays: Int) = withContext(Dispatchers.IO) {

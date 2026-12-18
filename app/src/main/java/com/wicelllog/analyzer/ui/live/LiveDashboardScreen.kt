@@ -22,6 +22,7 @@ import androidx.compose.material.icons.filled.CellTower
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Stop
@@ -91,6 +92,11 @@ fun LiveDashboardScreen(
     val bufferbloat by viewModel.bufferbloatResult.collectAsStateWithLifecycle()
     val fullAudit by viewModel.fullStackAudit.collectAsStateWithLifecycle()
     val isRunningFullAudit by viewModel.isRunningFullAudit.collectAsStateWithLifecycle()
+    val securityAudits by viewModel.securityAuditHistory.collectAsStateWithLifecycle()
+    val mitmReport by viewModel.publicWifiMitm.collectAsStateWithLifecycle()
+    val isAuditingMitm by viewModel.isAuditingMitm.collectAsStateWithLifecycle()
+    val deviceHardening by viewModel.deviceHardening.collectAsStateWithLifecycle()
+    val isAuditingHardening by viewModel.isAuditingDeviceHardening.collectAsStateWithLifecycle()
 
     val latestTp = throughput.lastOrNull()
     val activityScores = remember(wifi, cell, pingStats, bufferbloat) {
@@ -241,6 +247,74 @@ fun LiveDashboardScreen(
                             modifier = Modifier.padding(vertical = 2.dp)
                         )
                     }
+                }
+            }
+        }
+
+        // v4.0 Security & Hardening Posture Quick Strip (#70, #92, #94)
+        item {
+            val latestAudit = securityAudits.firstOrNull()
+            SectionCard(
+                title = stringResource(R.string.live_sec_posture_title),
+                subtitle = stringResource(R.string.live_sec_posture_subtitle),
+                trailing = { Icon(Icons.Default.Security, contentDescription = null, tint = WifiCyan) }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    MetricPill(
+                        label = stringResource(R.string.live_sec_last_score),
+                        value = latestAudit?.let { "${it.score}/100 (${it.grade})" } ?: "—",
+                        accent = when {
+                            latestAudit == null -> MaterialTheme.colorScheme.onSurface
+                            latestAudit.score >= 80 -> SignalExcellent
+                            latestAudit.score >= 55 -> SignalFair
+                            else -> SignalCritical
+                        },
+                        modifier = Modifier.weight(1.2f)
+                    )
+                    MetricPill(
+                        label = stringResource(R.string.live_sec_audits_count),
+                        value = "${securityAudits.size}",
+                        accent = WifiCyan,
+                        modifier = Modifier.weight(0.8f)
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilledTonalButton(
+                        onClick = { viewModel.runPublicWifiMitmAudit(context) },
+                        enabled = !isAuditingMitm,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(if (isAuditingMitm) "…" else stringResource(R.string.live_sec_run_mitm), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    OutlinedButton(
+                        onClick = { viewModel.runDeviceHardeningAudit(context) },
+                        enabled = !isAuditingHardening,
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(if (isAuditingHardening) "…" else stringResource(R.string.live_sec_run_hardening), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+                mitmReport?.let { m ->
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = "MITM: ${m.verdict.name} (${m.score}/100) • VPN ${if (m.vpnProtectionActive) "ON" else "OFF"}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (m.score >= 80) SignalExcellent else SignalFair
+                    )
+                }
+                deviceHardening?.let { h ->
+                    Text(
+                        text = "Device: ${h.score}/100 (${h.grade.label}) • User CAs: ${h.userInstalledCaCount} • DNS: ${h.privateDnsMode}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (h.score >= 80) SignalExcellent else SignalFair
+                    )
                 }
             }
         }

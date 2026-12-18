@@ -121,6 +121,11 @@ fun LogsScreen(viewModel: MainViewModel) {
             BaselineSnapshotsCard(viewModel = viewModel)
         }
 
+        // Feature #94: Room v4 Persistent Security Audit History & Score Trend
+        item {
+            SecurityAuditHistoryCard(viewModel = viewModel)
+        }
+
         // Feature #66: Strictly Opt-In Homelab / Home Assistant Webhook Pusher
         item {
             HomelabWebhookCard(viewModel = viewModel)

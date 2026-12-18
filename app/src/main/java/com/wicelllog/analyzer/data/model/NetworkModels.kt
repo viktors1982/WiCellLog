@@ -121,7 +121,18 @@ data class WifiScanAp(
     val qbssStationCount: Int? = null,
     val qbssChannelUtilizationPct: Int? = null,
     val qbssAdmissionCapacity: Int? = null,
-    val is80211mcRttResponder: Boolean = false
+    val is80211mcRttResponder: Boolean = false,
+    // v4.0 Feature #67: Extended 802.11ax/be Beacon Intelligence
+    val bssColor: Int? = null,
+    val bssColorDisabled: Boolean = false,
+    val supportsTwtResponder: Boolean = false,
+    val supportsEht320Mhz: Boolean = false,
+    val supports4096Qam: Boolean = false,
+    val countryCode: String = "",
+    val pmfRequired: Boolean = false,
+    val hasLegacyTkipCipher: Boolean = false,
+    val vendorIeCount: Int = 0,
+    val vendorOuiTags: List<String> = emptyList()
 )
 
 data class ChannelScore(

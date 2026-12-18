@@ -23,6 +23,18 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
+    <!-- Opt-In Non-Root BLE Anti-Tracker & 2.4 GHz Coexistence Scanner (Feature #93) -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation"
+        tools:targetApi="31" />
+
     <uses-feature
         android:name="android.hardware.telephony"
         android:required="false" />
@@ -32,6 +44,15 @@
     <uses-feature
         android:name="android.hardware.location.gps"
         android:required="false" />
+    <uses-feature
+        android:name="android.hardware.bluetooth_le"
+        android:required="false" />
+
+    <queries>
+        <intent>
+            <action android:name="com.loghub.suite.ACTION_CHECK_UPDATES" />
+        </intent>
+    </queries>
 
     <application
         android:name=".WiCellLogApp"

@@ -12,24 +12,33 @@ import androidx.lifecycle.viewModelScope
 import com.wicelllog.analyzer.R
 import com.wicelllog.analyzer.data.model.AppThemeMode
 import com.wicelllog.analyzer.data.model.BgpAsnInfo
+import com.wicelllog.analyzer.data.model.BleCoexistenceReport
 import com.wicelllog.analyzer.data.model.BottleneckResult
 import com.wicelllog.analyzer.data.model.BufferbloatResult
 import com.wicelllog.analyzer.data.model.BurstMosResult
+import com.wicelllog.analyzer.data.model.CameraScanReport
 import com.wicelllog.analyzer.data.model.CidrInfo
+import com.wicelllog.analyzer.data.model.ClientIsolationReport
+import com.wicelllog.analyzer.data.model.DeviceHardeningReport
 import com.wicelllog.analyzer.data.model.DiscoveredService
 import com.wicelllog.analyzer.data.model.DnsBenchmarkResult
 import com.wicelllog.analyzer.data.model.DnsInspectResponse
 import com.wicelllog.analyzer.data.model.DnsRecordType
 import com.wicelllog.analyzer.data.model.DnsSecurityAuditResult
+import com.wicelllog.analyzer.data.model.DomainDeepSecurityResult
 import com.wicelllog.analyzer.data.model.DomainEmailAuditResult
 import com.wicelllog.analyzer.data.model.DualSimComparisonResult
 import com.wicelllog.analyzer.data.model.EncryptedDnsResult
 import com.wicelllog.analyzer.data.model.FullStackAuditReport
+import com.wicelllog.analyzer.data.model.GatewayDriftReport
+import com.wicelllog.analyzer.data.model.HappyEyeballsResult
 import com.wicelllog.analyzer.data.model.HttpWaterfallResult
+import com.wicelllog.analyzer.data.model.IotProtocolAuditReport
 import com.wicelllog.analyzer.data.model.Ipv6CidrInfo
 import com.wicelllog.analyzer.data.model.LanBenchmarkResult
 import com.wicelllog.analyzer.data.model.LanHost
 import com.wicelllog.analyzer.data.model.LowLatencyBenchResult
+import com.wicelllog.analyzer.data.model.MacPrivacyAndThrottleReport
 import com.wicelllog.analyzer.data.model.MtuDiscoveryResult
 import com.wicelllog.analyzer.data.model.NatConnectivityReport
 import com.wicelllog.analyzer.data.model.NtpClockResult
@@ -38,17 +47,25 @@ import com.wicelllog.analyzer.data.model.PingStats
 import com.wicelllog.analyzer.data.model.PortScanPreset
 import com.wicelllog.analyzer.data.model.PortScanResult
 import com.wicelllog.analyzer.data.model.PublicIpInfo
+import com.wicelllog.analyzer.data.model.PublicWifiMitmReport
+import com.wicelllog.analyzer.data.model.QuicHttp3ProbeResult
 import com.wicelllog.analyzer.data.model.RdapLookupResult
+import com.wicelllog.analyzer.data.model.ResponsivenessRpmResult
+import com.wicelllog.analyzer.data.model.RiskSeverity
 import com.wicelllog.analyzer.data.model.RouterSecurityAudit
+import com.wicelllog.analyzer.data.model.SecurityAuditCategory
 import com.wicelllog.analyzer.data.model.StunNatReport
 import com.wicelllog.analyzer.data.model.TcpBdpResult
+import com.wicelllog.analyzer.data.model.TlsDeepAuditResult
 import com.wicelllog.analyzer.data.model.TlsInspectionResult
 import com.wicelllog.analyzer.data.model.TracerouteHop
+import com.wicelllog.analyzer.data.model.UpnpIgdAuditReport
 import com.wicelllog.analyzer.data.model.VoipCodec
 import com.wicelllog.analyzer.data.model.WebhookPushResult
 import com.wicelllog.analyzer.data.model.WifiRttRangeResult
 import com.wicelllog.analyzer.data.prefs.WiCellSettings
 import com.wicelllog.analyzer.data.repository.WiCellRepository
+import com.wicelllog.analyzer.domain.ApexRfSecurityEngine
 import com.wicelllog.analyzer.domain.NetworkPortCatalog
 import com.wicelllog.analyzer.domain.ProDiagnosticsParser
 import com.wicelllog.analyzer.domain.SubnetCidrCalculator
@@ -116,6 +133,10 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
     val networkSnapshots = repository.networkSnapshots
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val recentSamples = repository.recentSamplesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val securityAuditHistory = repository.securityAuditHistory
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+    val gatewayBaselines = repository.gatewayBaselines
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
     val isWifiLowLatencyHeld = repository.isWifiLowLatencyHeld
 
@@ -317,6 +338,85 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
     private val _isPushingWebhook = MutableStateFlow(false)
     val isPushingWebhook: StateFlow<Boolean> = _isPushingWebhook.asStateFlow()
 
+    // Apex v4.0 Security, Deep Analysis & Optimization UI States (#67–#94)
+    private val _publicWifiMitm = MutableStateFlow<PublicWifiMitmReport?>(null)
+    val publicWifiMitm: StateFlow<PublicWifiMitmReport?> = _publicWifiMitm.asStateFlow()
+
+    private val _isAuditingMitm = MutableStateFlow(false)
+    val isAuditingMitm: StateFlow<Boolean> = _isAuditingMitm.asStateFlow()
+
+    private val _macPrivacyReport = MutableStateFlow<MacPrivacyAndThrottleReport?>(null)
+    val macPrivacyReport: StateFlow<MacPrivacyAndThrottleReport?> = _macPrivacyReport.asStateFlow()
+
+    private val _upnpIgdAudit = MutableStateFlow<UpnpIgdAuditReport?>(null)
+    val upnpIgdAudit: StateFlow<UpnpIgdAuditReport?> = _upnpIgdAudit.asStateFlow()
+
+    private val _isAuditingUpnp = MutableStateFlow(false)
+    val isAuditingUpnp: StateFlow<Boolean> = _isAuditingUpnp.asStateFlow()
+
+    private val _cameraScanReport = MutableStateFlow<CameraScanReport?>(null)
+    val cameraScanReport: StateFlow<CameraScanReport?> = _cameraScanReport.asStateFlow()
+
+    private val _isScanningCameras = MutableStateFlow(false)
+    val isScanningCameras: StateFlow<Boolean> = _isScanningCameras.asStateFlow()
+
+    private val _iotProtocolAudit = MutableStateFlow<IotProtocolAuditReport?>(null)
+    val iotProtocolAudit: StateFlow<IotProtocolAuditReport?> = _iotProtocolAudit.asStateFlow()
+
+    private val _isAuditingIot = MutableStateFlow(false)
+    val isAuditingIot: StateFlow<Boolean> = _isAuditingIot.asStateFlow()
+
+    private val _gatewayDriftReport = MutableStateFlow<GatewayDriftReport?>(null)
+    val gatewayDriftReport: StateFlow<GatewayDriftReport?> = _gatewayDriftReport.asStateFlow()
+
+    private val _isCheckingGatewayDrift = MutableStateFlow(false)
+    val isCheckingGatewayDrift: StateFlow<Boolean> = _isCheckingGatewayDrift.asStateFlow()
+
+    private val _clientIsolationReport = MutableStateFlow<ClientIsolationReport?>(null)
+    val clientIsolationReport: StateFlow<ClientIsolationReport?> = _clientIsolationReport.asStateFlow()
+
+    private val _tlsDeepAudit = MutableStateFlow<TlsDeepAuditResult?>(null)
+    val tlsDeepAudit: StateFlow<TlsDeepAuditResult?> = _tlsDeepAudit.asStateFlow()
+
+    private val _isAuditingTlsDeep = MutableStateFlow(false)
+    val isAuditingTlsDeep: StateFlow<Boolean> = _isAuditingTlsDeep.asStateFlow()
+
+    private val _domainDeepSecurity = MutableStateFlow<DomainDeepSecurityResult?>(null)
+    val domainDeepSecurity: StateFlow<DomainDeepSecurityResult?> = _domainDeepSecurity.asStateFlow()
+
+    private val _isAuditingDomainDeep = MutableStateFlow(false)
+    val isAuditingDomainDeep: StateFlow<Boolean> = _isAuditingDomainDeep.asStateFlow()
+
+    private val _rpmResult = MutableStateFlow<ResponsivenessRpmResult?>(null)
+    val rpmResult: StateFlow<ResponsivenessRpmResult?> = _rpmResult.asStateFlow()
+
+    private val _isRunningRpm = MutableStateFlow(false)
+    val isRunningRpm: StateFlow<Boolean> = _isRunningRpm.asStateFlow()
+
+    private val _happyEyeballs = MutableStateFlow<HappyEyeballsResult?>(null)
+    val happyEyeballs: StateFlow<HappyEyeballsResult?> = _happyEyeballs.asStateFlow()
+
+    private val _isRunningHappyEyeballs = MutableStateFlow(false)
+    val isRunningHappyEyeballs: StateFlow<Boolean> = _isRunningHappyEyeballs.asStateFlow()
+
+    private val _quicProbe = MutableStateFlow<QuicHttp3ProbeResult?>(null)
+    val quicProbe: StateFlow<QuicHttp3ProbeResult?> = _quicProbe.asStateFlow()
+
+    private val _isProbingQuic = MutableStateFlow(false)
+    val isProbingQuic: StateFlow<Boolean> = _isProbingQuic.asStateFlow()
+
+    private val _deviceHardening = MutableStateFlow<DeviceHardeningReport?>(null)
+    val deviceHardening: StateFlow<DeviceHardeningReport?> = _deviceHardening.asStateFlow()
+
+    private val _isAuditingDeviceHardening = MutableStateFlow(false)
+    val isAuditingDeviceHardening: StateFlow<Boolean> = _isAuditingDeviceHardening.asStateFlow()
+
+    private val _bleCoexistence = MutableStateFlow<BleCoexistenceReport?>(null)
+    val bleCoexistence: StateFlow<BleCoexistenceReport?> = _bleCoexistence.asStateFlow()
+
+    private val _isScanningBle = MutableStateFlow(false)
+    val isScanningBle: StateFlow<Boolean> = _isScanningBle.asStateFlow()
+
     private val _statusBanner = MutableStateFlow<UiMessage?>(null)
     val statusBanner: StateFlow<UiMessage?> = _statusBanner.asStateFlow()
 
@@ -347,6 +447,18 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
     private var bgpJob: Job? = null
     private var dualSimJob: Job? = null
     private var webhookJob: Job? = null
+    private var mitmJob: Job? = null
+    private var upnpJob: Job? = null
+    private var cameraScanJob: Job? = null
+    private var iotAuditJob: Job? = null
+    private var gwDriftJob: Job? = null
+    private var tlsDeepJob: Job? = null
+    private var domainDeepJob: Job? = null
+    private var rpmJob: Job? = null
+    private var happyEyeballsJob: Job? = null
+    private var quicJob: Job? = null
+    private var hardeningJob: Job? = null
+    private var bleScanJob: Job? = null
 
     init {
         startForegroundPolling()
@@ -1251,6 +1363,375 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
         }
     }
 
+    // ======================== WiCellLog v4.0 Apex Security, Deep Analysis & Optimization (#67–#94) ========================
+
+    // #70: Public Wi-Fi Zero-Trust MITM / Captive Portal / SSL-Strip / TLS-Proxy Detector
+    fun runPublicWifiMitmAudit(context: Context) {
+        mitmJob?.cancel()
+        mitmJob = viewModelScope.launch {
+            _isAuditingMitm.value = true
+            try {
+                val wifi = wifiConnection.value
+                val res = repository.apexDiagnostics.runPublicWifiMitmAudit(context, wifi)
+                _publicWifiMitm.value = res
+                if (res.error == null) {
+                    val crit = (if (res.sslStrippingDetected) 1 else 0) + (if (res.tlsMitmProxySuspected) 1 else 0)
+                    repository.recordSecurityAudit(
+                        category = SecurityAuditCategory.PUBLIC_WIFI_MITM,
+                        targetLabel = wifi.ssid.ifBlank { "Active Network" },
+                        score = res.score,
+                        grade = res.grade.label,
+                        criticalCount = crit,
+                        summary = "${res.verdict.name} • Portal=${res.captivePortalDetected}, SSLStrip=${res.sslStrippingDetected}, TLSProxy=${res.tlsMitmProxySuspected}"
+                    )
+                }
+            } finally {
+                _isAuditingMitm.value = false
+            }
+        }
+    }
+
+    // #69: Record Enterprise Wi-Fi Security Hardening audit snapshot to Room v4 history
+    fun recordEnterpriseWifiAudit() {
+        viewModelScope.launch {
+            val audit = ApexRfSecurityEngine.auditWifiEnterpriseSecurity(wifiConnection.value, wifiScanAps.value)
+            val crit = audit.checks.count { it.outcome == com.wicelllog.analyzer.data.model.CheckOutcome.CRITICAL }
+            repository.recordSecurityAudit(
+                category = SecurityAuditCategory.WIFI_ENTERPRISE,
+                targetLabel = audit.ssid,
+                score = audit.scorePercent,
+                grade = audit.grade.label,
+                criticalCount = crit,
+                summary = "${audit.earnedPoints}/${audit.maxPoints} pts • DowngradeRisk=${audit.wpa3DowngradeRisk}, DeauthVuln=${audit.deauthVulnerable}"
+            )
+            _statusBanner.value = UiMessage.Text(R.string.apex_audit_saved_banner, listOf("${audit.scorePercent}/100"))
+        }
+    }
+
+    // #73: Refresh MAC Privacy & Android Scan Throttling report
+    fun refreshMacPrivacyAudit(context: Context) {
+        viewModelScope.launch {
+            val (throttle, localMac) = withContext(Dispatchers.IO) {
+                repository.apexDiagnostics.readScanThrottleAndLocalMac(context)
+            }
+            _macPrivacyReport.value = ApexRfSecurityEngine.auditMacPrivacyAndThrottling(
+                localInterfaceMac = localMac,
+                connected = wifiConnection.value,
+                aps = wifiScanAps.value,
+                scanThrottleEnabled = throttle,
+                remainingQuota = remainingWifiScans.value
+            )
+        }
+    }
+
+    // #74: UPnP IGD Active SOAP Port-Forward Enumerator
+    fun runUpnpIgdAudit(context: Context) {
+        upnpJob?.cancel()
+        upnpJob = viewModelScope.launch {
+            _isAuditingUpnp.value = true
+            try {
+                val gw = wifiConnection.value.gatewayIp
+                val res = repository.apexDiagnostics.auditUpnpIgdPortForwards(context, gw)
+                _upnpIgdAudit.value = res
+                repository.recordSecurityAudit(
+                    category = SecurityAuditCategory.UPNP_IGD,
+                    targetLabel = gw.ifBlank { "Gateway" },
+                    score = res.securityScore,
+                    grade = res.grade.label,
+                    criticalCount = res.highRiskCount,
+                    summary = if (res.igdDiscovered) {
+                        "IGD Active • ${res.mappings.size} port forward(s), ${res.highRiskCount} high-risk"
+                    } else {
+                        "UPnP IGD not exposed (hardened)"
+                    }
+                )
+            } finally {
+                _isAuditingUpnp.value = false
+            }
+        }
+    }
+
+    // #75: Hidden IP Camera, ONVIF WS-Discovery & RTSP Detector
+    fun runHiddenCameraScan(context: Context) {
+        cameraScanJob?.cancel()
+        cameraScanJob = viewModelScope.launch {
+            _isScanningCameras.value = true
+            try {
+                val hosts = lanHosts.value.ifEmpty {
+                    val gw = wifiConnection.value.gatewayIp
+                    if (gw.isNotBlank()) listOf(LanHost(ipAddress = gw, isGateway = true)) else emptyList()
+                }
+                _cameraScanReport.value = repository.apexDiagnostics.scanHiddenCamerasAndOnvif(context, hosts)
+            } finally {
+                _isScanningCameras.value = false
+            }
+        }
+    }
+
+    // #76 & #77: Deep IoT / OT Protocol Auditor & Offline Banner CVE Correlator
+    fun runDeepIotProtocolAudit(customTargetIp: String = "") {
+        iotAuditJob?.cancel()
+        iotAuditJob = viewModelScope.launch {
+            _isAuditingIot.value = true
+            try {
+                val targets = buildList {
+                    if (customTargetIp.isNotBlank()) add(customTargetIp.trim())
+                    val gw = wifiConnection.value.gatewayIp
+                    if (gw.isNotBlank()) add(gw)
+                    addAll(lanHosts.value.filterNot { it.isLocalDevice }.map { it.ipAddress })
+                }.distinct()
+                val banners = buildList {
+                    portResults.value.filter { it.isOpen && it.banner.isNotBlank() }.forEach { pr ->
+                        add("${portTarget.value.ifBlank { "host" }}:${pr.port}" to pr.banner)
+                    }
+                    routerAudit.value?.openRiskyPorts?.forEach { p ->
+                        if (p == 23) add("${routerAudit.value?.gatewayIp ?: "Gateway"}:23" to "telnetd")
+                    }
+                }
+                val res = repository.apexDiagnostics.runDeepIotProtocolAudit(targets, banners)
+                _iotProtocolAudit.value = res
+                val crit = res.findings.count { it.severity == RiskSeverity.CRITICAL } +
+                    res.cveMatches.count { it.severity == RiskSeverity.CRITICAL }
+                repository.recordSecurityAudit(
+                    category = SecurityAuditCategory.IOT_PROTOCOLS,
+                    targetLabel = "${res.scannedTargets} LAN host(s)",
+                    score = res.securityScore,
+                    grade = res.grade.label,
+                    criticalCount = crit,
+                    summary = "${res.findings.size} IoT findings, ${res.cveMatches.size} CVE signature match(es)"
+                )
+            } finally {
+                _isAuditingIot.value = false
+            }
+        }
+    }
+
+    // #78: Gateway Identity Drift / ARP Spoofing Watchdog
+    fun runGatewayDriftCheck() {
+        gwDriftJob?.cancel()
+        gwDriftJob = viewModelScope.launch {
+            _isCheckingGatewayDrift.value = true
+            try {
+                _gatewayDriftReport.value = repository.checkAndRecordGatewayDrift()
+            } finally {
+                _isCheckingGatewayDrift.value = false
+            }
+        }
+    }
+
+    fun resetCurrentGatewayBaseline() {
+        viewModelScope.launch {
+            val w = wifiConnection.value
+            repository.resetGatewayBaseline(w.ssid.ifBlank { "Wi-Fi" }, w.gatewayIp)
+            _gatewayDriftReport.value = null
+            _statusBanner.value = UiMessage.Text(R.string.apex_gw_baseline_reset_banner)
+        }
+    }
+
+    // #79: LAN Client Isolation & Lateral Movement Tester
+    fun runClientIsolationAudit() {
+        _clientIsolationReport.value = repository.apexDiagnostics.auditLanClientIsolation(
+            wifi = wifiConnection.value,
+            lanHosts = lanHosts.value,
+            discoveredServices = discoveredServices.value
+        )
+    }
+
+    // #80: Deep TLS 1.0–1.3 Protocol Downgrade, Cert-Chain, CT & OCSP Inspector
+    fun runDeepTlsAudit(host: String, port: Int = 443) {
+        tlsDeepJob?.cancel()
+        tlsDeepJob = viewModelScope.launch {
+            _isAuditingTlsDeep.value = true
+            try {
+                val res = repository.apexDiagnostics.runDeepTlsProtocolAudit(host, port)
+                _tlsDeepAudit.value = res
+                if (res.error == null) {
+                    val crit = (if (res.acceptsDeprecatedTls) 1 else 0) + (if (res.weakCipherDetected) 1 else 0) +
+                        (if (res.hasWeakSha1Signature) 1 else 0) + (if (!res.hostnameVerified) 1 else 0)
+                    repository.recordSecurityAudit(
+                        category = SecurityAuditCategory.TLS_DEEP,
+                        targetLabel = "${res.host}:${res.port}",
+                        score = res.score,
+                        grade = res.grade.label,
+                        criticalCount = crit,
+                        summary = "TLS1.3=${res.supportsTls13}, Deprecated=${res.acceptsDeprecatedTls}, PFS=${res.hasPerfectForwardSecrecy}, CT=${res.hasCtSctExtension}"
+                    )
+                }
+            } finally {
+                _isAuditingTlsDeep.value = false
+            }
+        }
+    }
+
+    // #81: Domain Deep Security Auditor (MTA-STS, BIMI, TLSA/DANE, security.txt)
+    fun runDomainDeepSecurityAudit(domain: String) {
+        domainDeepJob?.cancel()
+        domainDeepJob = viewModelScope.launch {
+            _isAuditingDomainDeep.value = true
+            try {
+                val res = repository.apexDiagnostics.auditDomainDeepSecurity(domain)
+                _domainDeepSecurity.value = res
+                if (res.error == null) {
+                    repository.recordSecurityAudit(
+                        category = SecurityAuditCategory.DOMAIN_DEEP,
+                        targetLabel = res.domain,
+                        score = res.score,
+                        grade = res.grade.label,
+                        criticalCount = 0,
+                        summary = "MTA-STS=${res.mtaStsPolicyMode.ifBlank { "none" }}, DANE=${res.hasTlsaDaneRecord}, BIMI=${res.hasBimiRecord}, sec.txt=${res.hasSecurityTxt}"
+                    )
+                }
+            } finally {
+                _isAuditingDomainDeep.value = false
+            }
+        }
+    }
+
+    // #82: IETF RFC 9657 Responsiveness (RPM) Tester
+    fun runResponsivenessRpmTest() {
+        rpmJob?.cancel()
+        rpmJob = viewModelScope.launch {
+            _isRunningRpm.value = true
+            try {
+                val res = repository.apexDiagnostics.runResponsivenessRpmTest { update ->
+                    _rpmResult.value = update
+                }
+                _rpmResult.value = res
+            } finally {
+                _isRunningRpm.value = false
+            }
+        }
+    }
+
+    // #83: Dual-Stack IPv6 vs IPv4 Happy Eyeballs Race
+    fun runHappyEyeballsRace(host: String = "cloudflare.com") {
+        happyEyeballsJob?.cancel()
+        happyEyeballsJob = viewModelScope.launch {
+            _isRunningHappyEyeballs.value = true
+            try {
+                _happyEyeballs.value = repository.apexDiagnostics.runHappyEyeballsRace(host)
+            } finally {
+                _isRunningHappyEyeballs.value = false
+            }
+        }
+    }
+
+    // #84: HTTP/3 QUIC (UDP:443) Reachability Probe
+    fun runQuicHttp3Probe(host: String = "cloudflare.com") {
+        quicJob?.cancel()
+        quicJob = viewModelScope.launch {
+            _isProbingQuic.value = true
+            try {
+                _quicProbe.value = repository.apexDiagnostics.probeHttp3Quic(host)
+            } finally {
+                _isProbingQuic.value = false
+            }
+        }
+    }
+
+    // #89: Record Cellular Security Anomaly Audit
+    fun recordCellAnomalyAudit() {
+        viewModelScope.launch {
+            val report = ApexRfSecurityEngine.analyzeCellSecurityAnomalies(
+                serving = servingCell.value,
+                neighbors = neighborCells.value,
+                towerLocation = servingTowerLocation.value,
+                recentSamples = recentSamples.value,
+                recentEvents = recentEvents.value
+            )
+            val crit = report.indicators.count { it.severity == RiskSeverity.CRITICAL }
+            val summary = "${report.riskLevel.name} • ${report.indicators.size} indicator(s)"
+            repository.recordSecurityAudit(
+                category = SecurityAuditCategory.CELL_ANOMALY,
+                targetLabel = servingCell.value?.operatorName?.ifBlank { "Cellular" } ?: "Cellular",
+                score = report.score,
+                grade = report.grade.label,
+                criticalCount = crit,
+                summary = summary
+            )
+            if (report.indicators.isNotEmpty()) {
+                repository.logCellAnomalyEvent(report.indicators.joinToString("; ") { it.code.name })
+            }
+            _statusBanner.value = UiMessage.Text(R.string.apex_audit_saved_banner, listOf("${report.score}/100"))
+        }
+    }
+
+    // #92: Android Device & Network Hardening Posture Auditor
+    fun runDeviceHardeningAudit(context: Context) {
+        hardeningJob?.cancel()
+        hardeningJob = viewModelScope.launch {
+            _isAuditingDeviceHardening.value = true
+            try {
+                val res = repository.apexDiagnostics.auditAndroidDeviceHardening(context, wifiConnection.value)
+                _deviceHardening.value = res
+                val crit = res.checks.count { !it.passed && it.severity == RiskSeverity.CRITICAL }
+                repository.recordSecurityAudit(
+                    category = SecurityAuditCategory.DEVICE_HARDENING,
+                    targetLabel = "Android ${android.os.Build.VERSION.RELEASE}",
+                    score = res.score,
+                    grade = res.grade.label,
+                    criticalCount = crit,
+                    summary = "Patch=${res.securityPatchDate}, UserCAs=${res.userInstalledCaCount}, DNS=${res.privateDnsMode}, VPN=${res.vpnActive}"
+                )
+            } finally {
+                _isAuditingDeviceHardening.value = false
+            }
+        }
+    }
+
+    // #93: Opt-in Non-Root BLE Anti-Tracker & 2.4 GHz Coexistence Scanner
+    fun hasBleScanPermission(): Boolean = repository.bleScanner.hasBleScanPermission()
+
+    fun runBleAntiTrackerScan() {
+        bleScanJob?.cancel()
+        bleScanJob = viewModelScope.launch {
+            _isScanningBle.value = true
+            try {
+                _bleCoexistence.value = repository.bleScanner.scanNearbyBleDevices(durationMs = 4_500L)
+            } finally {
+                _isScanningBle.value = false
+            }
+        }
+    }
+
+    // #94: Security Audit History Management & Export
+    fun deleteSecurityAudit(id: Long) = viewModelScope.launch { repository.deleteSecurityAudit(id) }
+
+    fun clearSecurityAudits() = viewModelScope.launch { repository.clearSecurityAudits() }
+
+    fun exportAndShareSecurityAuditsJson(context: Context) {
+        viewModelScope.launch {
+            runCatching {
+                val file = repository.exportSecurityAuditJsonFile()
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "application/json"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                context.startActivity(Intent.createChooser(share, context.getString(R.string.apex_sec_export_json)))
+            }.onFailure {
+                _statusBanner.value = UiMessage.Text(R.string.banner_export_failed, listOf(it.message.orEmpty()))
+            }
+        }
+    }
+
+    fun shareSecurityPostureMarkdown(context: Context) {
+        viewModelScope.launch {
+            runCatching {
+                val md = repository.buildSecurityPostureMarkdown()
+                val share = Intent(Intent.ACTION_SEND).apply {
+                    type = "text/plain"
+                    putExtra(Intent.EXTRA_SUBJECT, "WiCellLog v4.0 Security Posture Report")
+                    putExtra(Intent.EXTRA_TEXT, md)
+                }
+                context.startActivity(Intent.createChooser(share, context.getString(R.string.apex_sec_share_report)))
+            }.onFailure {
+                _statusBanner.value = UiMessage.Text(R.string.banner_export_failed, listOf(it.message.orEmpty()))
+            }
+        }
+    }
+
     // Settings updates
     fun setThemeMode(mode: AppThemeMode) = viewModelScope.launch { repository.settingsRepository.setThemeMode(mode) }
     fun setSamplingInterval(sec: Int) = viewModelScope.launch { repository.settingsRepository.setSamplingIntervalSec(sec) }
@@ -1290,6 +1771,18 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
         bgpJob?.cancel()
         dualSimJob?.cancel()
         webhookJob?.cancel()
+        mitmJob?.cancel()
+        upnpJob?.cancel()
+        cameraScanJob?.cancel()
+        iotAuditJob?.cancel()
+        gwDriftJob?.cancel()
+        tlsDeepJob?.cancel()
+        domainDeepJob?.cancel()
+        rpmJob?.cancel()
+        happyEyeballsJob?.cancel()
+        quicJob?.cancel()
+        hardeningJob?.cancel()
+        bleScanJob?.cancel()
         super.onCleared()
     }
 

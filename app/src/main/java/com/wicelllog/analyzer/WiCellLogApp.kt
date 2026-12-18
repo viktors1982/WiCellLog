@@ -5,6 +5,8 @@ import com.wicelllog.analyzer.data.local.WiCellDatabase
 import com.wicelllog.analyzer.data.prefs.SettingsRepository
 import com.wicelllog.analyzer.data.repository.WiCellRepository
 import com.wicelllog.analyzer.monitor.RetentionWorker
+import com.wicelllog.analyzer.network.ApexSecurityDiagnosticsEngine
+import com.wicelllog.analyzer.network.BleSecurityScannerEngine
 import com.wicelllog.analyzer.network.CellTowerLookupService
 import com.wicelllog.analyzer.network.CellularAnalyzerEngine
 import com.wicelllog.analyzer.network.DeviceCompassProvider
@@ -30,6 +32,8 @@ class AppContainer(app: Application) {
     val diagnostics: NetworkDiagnosticsEngine = NetworkDiagnosticsEngine()
     val proDiagnostics: ProNetworkDiagnosticsEngine = ProNetworkDiagnosticsEngine(diagnostics)
     val ultraDiagnostics: UltraNetworkDiagnosticsEngine = UltraNetworkDiagnosticsEngine(diagnostics)
+    val apexDiagnostics: ApexSecurityDiagnosticsEngine = ApexSecurityDiagnosticsEngine(diagnostics, ultraDiagnostics)
+    val bleScanner: BleSecurityScannerEngine = BleSecurityScannerEngine(app)
     val geigerAudio: RfGeigerAudioEngine = RfGeigerAudioEngine()
 
     val repository: WiCellRepository = WiCellRepository(
@@ -45,6 +49,8 @@ class AppContainer(app: Application) {
         diagnostics = diagnostics,
         proDiagnostics = proDiagnostics,
         ultraDiagnostics = ultraDiagnostics,
+        apexDiagnostics = apexDiagnostics,
+        bleScanner = bleScanner,
         geigerAudio = geigerAudio
     )
 }

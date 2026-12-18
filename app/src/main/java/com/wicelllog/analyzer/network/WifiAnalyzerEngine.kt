@@ -377,7 +377,17 @@ class WifiAnalyzerEngine(private val context: Context) {
                 qbssStationCount = ieFlags.qbssLoad?.stationCount,
                 qbssChannelUtilizationPct = ieFlags.qbssLoad?.channelUtilizationPct,
                 qbssAdmissionCapacity = ieFlags.qbssLoad?.availableAdmissionCapacity,
-                is80211mcRttResponder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && sr.is80211mcResponder
+                is80211mcRttResponder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && sr.is80211mcResponder,
+                bssColor = ieFlags.bssColor,
+                bssColorDisabled = ieFlags.bssColorDisabled,
+                supportsTwtResponder = ieFlags.supportsTwtResponder,
+                supportsEht320Mhz = ieFlags.supportsEht320Mhz,
+                supports4096Qam = ieFlags.supports4096Qam,
+                countryCode = ieFlags.countryCode,
+                pmfRequired = ieFlags.pmfRequired,
+                hasLegacyTkipCipher = ieFlags.hasLegacyTkipCipher,
+                vendorIeCount = ieFlags.vendorIeCount,
+                vendorOuiTags = ieFlags.vendorOuiTags
             )
         }.sortedByDescending { it.rssiDbm }
             .distinctBy { "${it.bssid.uppercase()}_${it.frequencyMhz}" }
@@ -421,7 +431,8 @@ class WifiAnalyzerEngine(private val context: Context) {
                 val dup = buf.duplicate()
                 val arr = ByteArray(dup.remaining())
                 dup.get(arr)
-                WifiIeDecoder.RawInformationElement(id = ie.id, bytes = arr)
+                val extId = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) ie.idExt else 0
+                WifiIeDecoder.RawInformationElement(id = ie.id, bytes = arr, idExt = extId)
             }
         }.getOrDefault(emptyList())
     }
