@@ -114,4 +114,36 @@ interface WiCellDao {
 
     @Query("SELECT * FROM wol_targets ORDER BY name ASC")
     fun observeWolTargets(): Flow<List<WolTargetEntity>>
+
+    // Known LAN Devices (Intruder Detection & Trusted Device Watchlist)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertKnownLanDevice(device: KnownLanDeviceEntity)
+
+    @Query("SELECT * FROM known_lan_devices ORDER BY isTrusted DESC, lastSeenMs DESC")
+    fun observeKnownLanDevices(): Flow<List<KnownLanDeviceEntity>>
+
+    @Query("SELECT * FROM known_lan_devices")
+    suspend fun getAllKnownLanDevices(): List<KnownLanDeviceEntity>
+
+    @Query("UPDATE known_lan_devices SET isTrusted = :trusted WHERE deviceKey = :deviceKey")
+    suspend fun setLanDeviceTrusted(deviceKey: String, trusted: Boolean)
+
+    @Query("UPDATE known_lan_devices SET customName = :customName WHERE deviceKey = :deviceKey")
+    suspend fun setLanDeviceCustomName(deviceKey: String, customName: String)
+
+    @Query("DELETE FROM known_lan_devices WHERE deviceKey = :deviceKey")
+    suspend fun deleteKnownLanDevice(deviceKey: String)
+
+    // Continuous Host / Server Uptime Watcher
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertWatchedHost(host: WatchedHostEntity)
+
+    @Query("SELECT * FROM watched_hosts ORDER BY label ASC")
+    fun observeWatchedHosts(): Flow<List<WatchedHostEntity>>
+
+    @Query("SELECT * FROM watched_hosts")
+    suspend fun getAllWatchedHosts(): List<WatchedHostEntity>
+
+    @Query("DELETE FROM watched_hosts WHERE host = :host")
+    suspend fun deleteWatchedHost(host: String)
 }

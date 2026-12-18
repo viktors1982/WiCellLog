@@ -5,6 +5,7 @@ import com.wicelllog.analyzer.data.model.CellLookupSource
 import com.wicelllog.analyzer.data.model.CellTowerLocation
 import com.wicelllog.analyzer.data.model.CellTowerSnapshot
 import com.wicelllog.analyzer.data.model.TowerBearing
+import kotlin.math.asin
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.pow
@@ -83,6 +84,68 @@ object CellTowerTriangulator {
             bearingDegrees = deg,
             cardinalDirection = cardinalFromBearing(deg)
         )
+    }
+
+    /**
+     * Computes destination latitude/longitude from ([lat], [lon]) moving [distanceMeters]
+     * along true azimuth [bearingDeg] (spherical forward geodesic).
+     */
+    fun destinationPoint(
+        lat: Double,
+        lon: Double,
+        bearingDeg: Double,
+        distanceMeters: Double
+    ): Pair<Double, Double> {
+        val angularDist = distanceMeters / EARTH_RADIUS_METERS
+        val brng = Math.toRadians(((bearingDeg % 360.0) + 360.0) % 360.0)
+        val lat1 = Math.toRadians(lat)
+        val lon1 = Math.toRadians(lon)
+
+        val lat2 = asin(
+            (sin(lat1) * cos(angularDist) + cos(lat1) * sin(angularDist) * cos(brng)).coerceIn(-1.0, 1.0)
+        )
+        val lon2 = lon1 + atan2(
+            sin(brng) * sin(angularDist) * cos(lat1),
+            cos(angularDist) - sin(lat1) * sin(lat2)
+        )
+        val normLon = ((Math.toDegrees(lon2) + 540.0) % 360.0) - 180.0
+        return Math.toDegrees(lat2) to normLon
+    }
+
+    /**
+     * Builds a closed directional Cell Tower Sector Cone polygon (apex at tower + curved beam arc)
+     * for visualizing estimated cellular antenna sector coverage on OpenStreetMap.
+     */
+    fun buildSectorConePolygon(
+        towerLat: Double,
+        towerLon: Double,
+        azimuthDeg: Double,
+        radiusMeters: Double,
+        beamWidthDeg: Double = 60.0,
+        arcSteps: Int = 12
+    ): List<Pair<Double, Double>> {
+        val clampedRadius = radiusMeters.coerceIn(120.0, 15_000.0)
+        val clampedBeam = beamWidthDeg.coerceIn(15.0, 180.0)
+        val steps = arcSteps.coerceIn(4, 36)
+        val startAngle = azimuthDeg - clampedBeam / 2.0
+        val points = ArrayList<Pair<Double, Double>>(steps + 3)
+        points += towerLat to towerLon
+        for (i in 0..steps) {
+            val angle = startAngle + (clampedBeam * i.toDouble() / steps.toDouble())
+            points += destinationPoint(towerLat, towerLon, angle, clampedRadius)
+        }
+        points += towerLat to towerLon
+        return points
+    }
+
+    /**
+     * Estimates standard 3-sector cell panel orientation (`0°`, `120°`, `240°`) from 3GPP Sector ID
+     * when live device→tower GPS bearing is not available.
+     */
+    fun estimateSectorAzimuthFromId(sectorId: Int?): Double {
+        if (sectorId == null || sectorId < 0) return 0.0
+        val mod = sectorId % 3
+        return (mod * 120.0) % 360.0
     }
 
     /**

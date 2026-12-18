@@ -2,6 +2,8 @@ package com.wicelllog.analyzer.ui.cell
 
 import android.content.Context
 import android.graphics.Color as AndroidColor
+import android.graphics.ColorMatrix
+import android.graphics.ColorMatrixColorFilter
 import android.graphics.DashPathEffect
 import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -32,9 +34,9 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -62,6 +64,8 @@ import com.wicelllog.analyzer.data.local.RfSampleEntity
 import com.wicelllog.analyzer.data.model.CellTowerLocation
 import com.wicelllog.analyzer.data.model.CellTowerSnapshot
 import com.wicelllog.analyzer.data.model.DeviceGeoPoint
+import com.wicelllog.analyzer.domain.CellTowerTriangulator
+import com.wicelllog.analyzer.domain.RfEngineeringCalculator
 import com.wicelllog.analyzer.ui.MainViewModel
 import com.wicelllog.analyzer.ui.localizedCellSource
 import com.wicelllog.analyzer.ui.localizedCellSourceFromKey
@@ -100,6 +104,10 @@ fun CellMapScreen(viewModel: MainViewModel) {
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var recenterTrigger by remember { mutableIntStateOf(0) }
+    var showSectorCone by remember { mutableStateOf(true) }
+    var showRsrpDots by remember { mutableStateOf(false) }
+    var darkMapTiles by remember { mutableStateOf(false) }
+    var selectedMimo by remember { mutableIntStateOf(2) }
 
     val csvPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -110,11 +118,12 @@ fun CellMapScreen(viewModel: MainViewModel) {
     val subTabs = listOf(
         stringResource(R.string.cell_tab_map),
         stringResource(R.string.cell_tab_radio),
+        stringResource(R.string.cell_tab_align),
         stringResource(R.string.cell_tab_db)
     )
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TabRow(selectedTabIndex = selectedTab) {
+        ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 8.dp) {
             subTabs.forEachIndexed { idx, title ->
                 Tab(
                     selected = selectedTab == idx,
@@ -135,6 +144,9 @@ fun CellMapScreen(viewModel: MainViewModel) {
                         cachedTowers = if (nearbyTowers.isNotEmpty()) nearbyTowers else cachedTowers,
                         geoSamples = geoSamples,
                         recenterTrigger = recenterTrigger,
+                        showSectorCone = showSectorCone,
+                        showRsrpDots = showRsrpDots,
+                        darkMapTiles = darkMapTiles,
                         modifier = Modifier.fillMaxSize()
                     )
 
@@ -200,6 +212,30 @@ fun CellMapScreen(viewModel: MainViewModel) {
                                 TowerCompassDial(bearingDegrees = bearing!!.bearingDegrees)
                             }
                         }
+                    }
+
+                    // Bottom-left Pro Map Layer Chips: Sector Cone / RSRP Dots / Dark Map (#41)
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.BottomStart)
+                            .padding(start = 10.dp, bottom = 14.dp, end = 84.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        FilterChip(
+                            selected = showSectorCone,
+                            onClick = { showSectorCone = !showSectorCone },
+                            label = { Text(stringResource(R.string.cell_map_sector_cone), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        )
+                        FilterChip(
+                            selected = showRsrpDots,
+                            onClick = { showRsrpDots = !showRsrpDots },
+                            label = { Text(stringResource(R.string.cell_map_rsrp_dots), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        )
+                        FilterChip(
+                            selected = darkMapTiles,
+                            onClick = { darkMapTiles = !darkMapTiles },
+                            label = { Text(stringResource(R.string.cell_map_oled_dark), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                        )
                     }
 
                     // Bottom-right FAB controls: Locate Tower + Recenter GPS
@@ -288,6 +324,53 @@ fun CellMapScreen(viewModel: MainViewModel) {
                         }
                     }
 
+                    // Feature #40: 3GPP Carrier Aggregation & Peak PHY Throughput Estimator
+                    cell?.let { serving ->
+                        item {
+                            val caEst = remember(serving, neighbors, selectedMimo) {
+                                RfEngineeringCalculator.estimateCellularThroughput(serving, neighbors, selectedMimo)
+                            }
+                            SectionCard(
+                                title = stringResource(R.string.cell_ca_title),
+                                subtitle = stringResource(R.string.cell_ca_subtitle)
+                            ) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(selected = selectedMimo == 2, onClick = { selectedMimo = 2 }, label = { Text("2×2 MIMO") })
+                                    FilterChip(selected = selectedMimo == 4, onClick = { selectedMimo = 4 }, label = { Text("4×4 MIMO") })
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    MetricPill(
+                                        label = stringResource(R.string.cell_ca_est_peak),
+                                        value = "${"%.0f".format(Locale.US, caEst.estimatedPeakMbps)} Mbps",
+                                        accent = SignalExcellent,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    MetricPill(
+                                        label = stringResource(R.string.cell_ca_modulation),
+                                        value = caEst.modulation,
+                                        accent = WifiCyan,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    MetricPill(
+                                        label = "BW",
+                                        value = "${caEst.bandwidthMhz} MHz",
+                                        accent = MaterialTheme.colorScheme.onSurface,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                                if (caEst.secondaryBands.isNotEmpty()) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Text(
+                                        text = stringResource(R.string.cell_ca_secondary, caEst.secondaryBands.joinToString(" + ")),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = WifiCyan
+                                    )
+                                }
+                            }
+                        }
+                    }
+
                     item {
                         Text(
                             text = "${stringResource(R.string.cell_neighbor_cells)} (${neighbors.size})",
@@ -348,6 +431,10 @@ fun CellMapScreen(viewModel: MainViewModel) {
             }
 
             2 -> {
+                CellAlignAndRfTab(viewModel = viewModel)
+            }
+
+            3 -> {
                 // LOCAL TOWERS DATABASE & OFFLINE OPENCELLID CSV IMPORT
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -415,7 +502,13 @@ fun CellMapScreen(viewModel: MainViewModel) {
 
 private class PersistentMapOverlays(context: Context, map: MapView) {
     val trackLines = mutableListOf<Polyline>()
+    val rsrpDotPolygons = mutableListOf<Polygon>()
     val nearbyMarkers = mutableMapOf<String, Marker>()
+    val sectorCone = Polygon(map).apply {
+        fillPaint.color = AndroidColor.argb(58, 46, 229, 157)
+        outlinePaint.color = AndroidColor.argb(215, 46, 229, 157)
+        outlinePaint.strokeWidth = 3f
+    }
     val taCircle = Polygon(map).apply {
         fillPaint.color = AndroidColor.argb(28, 56, 189, 248)
         outlinePaint.color = AndroidColor.argb(195, 56, 189, 248)
@@ -440,6 +533,20 @@ private class PersistentMapOverlays(context: Context, map: MapView) {
         ContextCompat.getDrawable(context, R.drawable.ic_map_device_dot)?.mutate()?.let { icon = it }
     }
     var lastTrackSignature: Int = 0
+    var lastDotSignature: Int = 0
+}
+
+private val darkMapColorFilter: ColorMatrixColorFilter by lazy {
+    // Hue-preserving dark inversion for glare-free OLED night drive-testing
+    val inv = ColorMatrix(
+        floatArrayOf(
+            -0.85f, 0f, 0f, 0f, 225f,
+            0f, -0.85f, 0f, 0f, 225f,
+            0f, 0f, -0.85f, 0f, 235f,
+            0f, 0f, 0f, 1f, 0f
+        )
+    )
+    ColorMatrixColorFilter(inv)
 }
 
 @Composable
@@ -450,7 +557,10 @@ private fun OsmCellTowerMap(
     cachedTowers: List<CellTowerEntity>,
     geoSamples: List<RfSampleEntity>,
     recenterTrigger: Int,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showSectorCone: Boolean = true,
+    showRsrpDots: Boolean = false,
+    darkMapTiles: Boolean = false
 ) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -508,6 +618,9 @@ private fun OsmCellTowerMap(
         factory = { mapView },
         modifier = modifier,
         update = { map ->
+            // Apply or clear OLED dark map tile color filter (#41)
+            map.overlayManager.tilesOverlay.setColorFilter(if (darkMapTiles) darkMapColorFilter else null)
+
             // 1. Update RF Drive-Test GPS Track Breadcrumbs only when sample sequence changes
             val orderedGeo = geoSamples.filter { it.latitude != null && it.longitude != null }.reversed()
             val trackSig = orderedGeo.size * 31 +
@@ -531,6 +644,30 @@ private fun OsmCellTowerMap(
                             outlinePaint.strokeWidth = 8f
                         }
                         holders.trackLines += line
+                    }
+                }
+            }
+
+            // 1b. Optional RSRP Coverage Heatmap Dots across recorded GPS points (#41)
+            val dotSig = if (showRsrpDots) trackSig * 7 + 1 else 0
+            if (dotSig != holders.lastDotSignature) {
+                holders.lastDotSignature = dotSig
+                holders.rsrpDotPolygons.clear()
+                if (showRsrpDots && orderedGeo.isNotEmpty()) {
+                    orderedGeo.takeLast(60).forEach { sample ->
+                        val sig = sample.cellRsrpDbm ?: sample.wifiRssiDbm ?: -100
+                        val dot = Polygon(map).apply {
+                            points = Polygon.pointsAsCircle(GeoPoint(sample.latitude!!, sample.longitude!!), 32.0)
+                            val (r, g, b) = when {
+                                sig >= -85 -> Triple(46, 229, 157)
+                                sig >= -105 -> Triple(255, 183, 77)
+                                else -> Triple(239, 83, 80)
+                            }
+                            fillPaint.color = AndroidColor.argb(95, r, g, b)
+                            outlinePaint.color = AndroidColor.argb(175, r, g, b)
+                            outlinePaint.strokeWidth = 1.5f
+                        }
+                        holders.rsrpDotPolygons += dot
                     }
                 }
             }
@@ -589,14 +726,35 @@ private fun OsmCellTowerMap(
                 null
             }
 
-            // 4. Serving Tower coverage radius, link line & persistent marker
+            // 4. Serving Tower coverage radius, Sector Cone (#41), link line & persistent marker
             val activeRangeCircle: Polygon?
+            val activeSectorCone: Polygon?
             val activeLinkLine: Polyline?
             val activeServingMarker: Marker?
             if (towerGeo != null) {
                 val tower = servingTower!!
                 holders.rangeCircle.points = Polygon.pointsAsCircle(towerGeo, tower.rangeMeters.toDouble().coerceAtMost(10_000.0))
                 activeRangeCircle = holders.rangeCircle
+
+                activeSectorCone = if (showSectorCone) {
+                    val sectorAzimuth = if (deviceLoc != null) {
+                        CellTowerTriangulator.bearingDegrees(tower.latitude, tower.longitude, deviceLoc.latitude, deviceLoc.longitude)
+                    } else {
+                        CellTowerTriangulator.estimateSectorAzimuthFromId(servingCell?.sectorId)
+                    }
+                    val coneRadius = tower.rangeMeters.toDouble().coerceIn(300.0, 4_500.0)
+                    val coneCoords = CellTowerTriangulator.buildSectorConePolygon(
+                        towerLat = tower.latitude,
+                        towerLon = tower.longitude,
+                        azimuthDeg = sectorAzimuth,
+                        radiusMeters = coneRadius,
+                        beamWidthDeg = 60.0
+                    )
+                    holders.sectorCone.points = coneCoords.map { (lat, lon) -> GeoPoint(lat, lon) }
+                    holders.sectorCone
+                } else {
+                    null
+                }
 
                 activeLinkLine = if (devGeo != null) {
                     holders.linkLine.setPoints(listOf(devGeo, towerGeo))
@@ -620,6 +778,7 @@ private fun OsmCellTowerMap(
                 activeServingMarker = holders.servingTowerMarker
             } else {
                 activeRangeCircle = null
+                activeSectorCone = null
                 activeLinkLine = null
                 activeServingMarker = null
             }
@@ -646,7 +805,9 @@ private fun OsmCellTowerMap(
                 linkLine = activeLinkLine,
                 nearbyMarkers = orderedNearbyMarkers,
                 servingTowerMarker = activeServingMarker,
-                deviceMarker = activeDeviceMarker
+                deviceMarker = activeDeviceMarker,
+                sectorCone = activeSectorCone,
+                rsrpDots = holders.rsrpDotPolygons
             )
             syncMapOverlayOrder(map.overlays, desiredOverlays)
 
@@ -675,10 +836,14 @@ internal fun <T> buildOrderedMapOverlays(
     linkLine: T?,
     nearbyMarkers: List<T>,
     servingTowerMarker: T?,
-    deviceMarker: T?
-): List<T> = buildList(trackLines.size + nearbyMarkers.size + 5) {
+    deviceMarker: T?,
+    sectorCone: T? = null,
+    rsrpDots: List<T> = emptyList()
+): List<T> = buildList(trackLines.size + rsrpDots.size + nearbyMarkers.size + 6) {
+    addAll(rsrpDots)
     addAll(trackLines)
     if (rangeCircle != null) add(rangeCircle)
+    if (sectorCone != null) add(sectorCone)
     if (taCircle != null) add(taCircle)
     if (linkLine != null) add(linkLine)
     addAll(nearbyMarkers)

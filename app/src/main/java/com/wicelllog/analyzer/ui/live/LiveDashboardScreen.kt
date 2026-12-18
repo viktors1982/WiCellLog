@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.CellTower
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Warning
@@ -46,13 +47,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wicelllog.analyzer.R
+import com.wicelllog.analyzer.domain.RfEngineeringCalculator
 import com.wicelllog.analyzer.ui.MainViewModel
+import com.wicelllog.analyzer.ui.localizedActivityKind
 import com.wicelllog.analyzer.ui.localizedBottleneckVerdict
 import com.wicelllog.analyzer.ui.localizedCellSource
 import com.wicelllog.analyzer.ui.components.DualSignalWaveformChart
 import com.wicelllog.analyzer.ui.components.GradeBadge
 import com.wicelllog.analyzer.ui.components.MetricPill
 import com.wicelllog.analyzer.ui.components.SectionCard
+import com.wicelllog.analyzer.ui.components.gradeColor
 import com.wicelllog.analyzer.ui.components.signalColorForDbm
 import com.wicelllog.analyzer.ui.theme.SignalCritical
 import com.wicelllog.analyzer.ui.theme.SignalExcellent
@@ -80,8 +84,13 @@ fun LiveDashboardScreen(
     val isLogging by viewModel.isLoggingActive.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val events by viewModel.recentEvents.collectAsStateWithLifecycle()
+    val pingStats by viewModel.pingStats.collectAsStateWithLifecycle()
+    val bufferbloat by viewModel.bufferbloatResult.collectAsStateWithLifecycle()
 
     val latestTp = throughput.lastOrNull()
+    val activityScores = remember(wifi, cell, pingStats, bufferbloat) {
+        RfEngineeringCalculator.evaluateActivityReadiness(wifi, cell, pingStats, bufferbloat)
+    }
     val eventTimeFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
 
     LazyColumn(
@@ -175,6 +184,32 @@ fun LiveDashboardScreen(
 
                 OutlinedButton(onClick = { viewModel.refreshNow() }) {
                     Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.refresh), modifier = Modifier.size(18.dp))
+                }
+
+                OutlinedButton(onClick = { viewModel.shareDiagnosticReport(context) }) {
+                    Icon(Icons.Default.Share, contentDescription = stringResource(R.string.live_share_report), modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+
+        // Real-World Activity Readiness (4K Stream / Gaming / Video Call / VoIP)
+        item {
+            SectionCard(
+                title = stringResource(R.string.live_readiness_title),
+                subtitle = stringResource(R.string.live_readiness_subtitle)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    activityScores.forEach { act ->
+                        MetricPill(
+                            label = localizedActivityKind(act.kind),
+                            value = "${act.grade.label} (${act.score}%)",
+                            accent = gradeColor(act.grade),
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }

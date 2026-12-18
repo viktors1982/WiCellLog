@@ -1,33 +1,48 @@
 package com.wicelllog.analyzer.data.repository
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color as AndroidColor
+import android.graphics.Paint
+import androidx.core.graphics.createBitmap
 import com.wicelllog.analyzer.R
 import com.wicelllog.analyzer.data.local.CellTowerEntity
+import com.wicelllog.analyzer.data.local.KnownLanDeviceEntity
 import com.wicelllog.analyzer.data.local.LogSessionEntity
 import com.wicelllog.analyzer.data.local.RfEventEntity
 import com.wicelllog.analyzer.data.local.RfSampleEntity
+import com.wicelllog.analyzer.data.local.WatchedHostEntity
 import com.wicelllog.analyzer.data.local.WiCellDao
 import com.wicelllog.analyzer.data.local.WolTargetEntity
 import com.wicelllog.analyzer.data.model.CellTowerLocation
 import com.wicelllog.analyzer.data.model.CellTowerSnapshot
 import com.wicelllog.analyzer.data.model.DeviceGeoPoint
+import com.wicelllog.analyzer.data.model.HeatmapPoint
+import com.wicelllog.analyzer.data.model.LanHost
 import com.wicelllog.analyzer.data.model.NeighborCellSnapshot
 import com.wicelllog.analyzer.data.model.SignalPoint
 import com.wicelllog.analyzer.data.model.ThroughputPoint
 import com.wicelllog.analyzer.data.model.TowerBearing
+import com.wicelllog.analyzer.data.model.WifiApTimeSeries
 import com.wicelllog.analyzer.data.model.WifiConnectionInfo
 import com.wicelllog.analyzer.data.model.WifiScanAp
 import com.wicelllog.analyzer.data.model.WifiWalkPoint
 import com.wicelllog.analyzer.data.prefs.SettingsRepository
 import com.wicelllog.analyzer.domain.CellTowerTriangulator
 import com.wicelllog.analyzer.domain.RfDataExporter
+import com.wicelllog.analyzer.domain.WifiHeatmapInterpolator
 import com.wicelllog.analyzer.network.CellTowerLookupService
 import com.wicelllog.analyzer.network.CellularAnalyzerEngine
+import com.wicelllog.analyzer.network.DeviceCompassProvider
 import com.wicelllog.analyzer.network.DeviceLocationProvider
 import com.wicelllog.analyzer.network.LanScannerEngine
 import com.wicelllog.analyzer.network.NetworkDiagnosticsEngine
+import com.wicelllog.analyzer.network.ProNetworkDiagnosticsEngine
+import com.wicelllog.analyzer.network.RfGeigerAudioEngine
 import com.wicelllog.analyzer.network.WifiAnalyzerEngine
 import com.wicelllog.analyzer.util.AppLocaleManager
+import com.wicelllog.analyzer.widget.WiCellHomeWidgetProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -35,6 +50,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.FileOutputStream
 import java.io.FileWriter
 import java.io.InputStream
 import java.text.SimpleDateFormat
@@ -48,9 +64,12 @@ class WiCellRepository(
     val wifiEngine: WifiAnalyzerEngine,
     val cellularEngine: CellularAnalyzerEngine,
     val locationProvider: DeviceLocationProvider,
+    val compassProvider: DeviceCompassProvider,
     val towerLookupService: CellTowerLookupService,
     val lanScanner: LanScannerEngine,
-    val diagnostics: NetworkDiagnosticsEngine
+    val diagnostics: NetworkDiagnosticsEngine,
+    val proDiagnostics: ProNetworkDiagnosticsEngine,
+    val geigerAudio: RfGeigerAudioEngine
 ) {
 
     private val _wifiConnection = MutableStateFlow(WifiConnectionInfo())
@@ -89,6 +108,21 @@ class WiCellRepository(
     private val _walkPoints = MutableStateFlow<List<WifiWalkPoint>>(emptyList())
     val walkPoints: StateFlow<List<WifiWalkPoint>> = _walkPoints.asStateFlow()
 
+    private val _heatmapPoints = MutableStateFlow<List<HeatmapPoint>>(emptyList())
+    val heatmapPoints: StateFlow<List<HeatmapPoint>> = _heatmapPoints.asStateFlow()
+
+    private val _wifiApTimeSeries = MutableStateFlow<List<WifiApTimeSeries>>(emptyList())
+    val wifiApTimeSeries: StateFlow<List<WifiApTimeSeries>> = _wifiApTimeSeries.asStateFlow()
+
+    private val _geigerTargetBssid = MutableStateFlow<String?>(null)
+    val geigerTargetBssid: StateFlow<String?> = _geigerTargetBssid.asStateFlow()
+
+    private val _isGeigerActive = MutableStateFlow(false)
+    val isGeigerActive: StateFlow<Boolean> = _isGeigerActive.asStateFlow()
+
+    private val _geigerCellMode = MutableStateFlow(false)
+    val geigerCellMode: StateFlow<Boolean> = _geigerCellMode.asStateFlow()
+
     private val _isLoggingActive = MutableStateFlow(false)
     val isLoggingActive: StateFlow<Boolean> = _isLoggingActive.asStateFlow()
 
@@ -110,14 +144,19 @@ class WiCellRepository(
     private var lastLowSignalAlertMs: Long = 0L
     private var lastRfRetriangulationMs: Long = 0L
     private var lastNearbyQueryMs: Long = 0L
+    private var lastWidgetUpdateMs: Long = 0L
+    private val apHistoryMap = LinkedHashMap<String, MutableList<Pair<Long, Int>>>()
 
     val deviceLocation: StateFlow<DeviceGeoPoint?> = locationProvider.location
+    val compassHeading: StateFlow<Double?> = compassProvider.headingDegrees
     val recentGeoSamples: Flow<List<RfSampleEntity>> = dao.observeRecentGeoSamples(300)
     val recentEvents: Flow<List<RfEventEntity>> = dao.observeRecentEvents(100)
     val sessions: Flow<List<LogSessionEntity>> = dao.observeSessions()
     val cachedTowers: Flow<List<CellTowerEntity>> = dao.observeTowers(250)
     val towerCount: Flow<Int> = dao.observeTowerCount()
     val wolTargets: Flow<List<WolTargetEntity>> = dao.observeWolTargets()
+    val knownLanDevices: Flow<List<KnownLanDeviceEntity>> = dao.observeKnownLanDevices()
+    val watchedHosts: Flow<List<WatchedHostEntity>> = dao.observeWatchedHosts()
 
     fun setSelectedSimSlot(slotIndex: Int) {
         val next = slotIndex.coerceAtLeast(0)
@@ -204,6 +243,7 @@ class WiCellRepository(
         _wifiConnection.value = wifi
         if (aps.isNotEmpty() || _wifiScanAps.value.isEmpty()) {
             _wifiScanAps.value = aps
+            updateWifiApTimeSeries(aps)
         }
         _remainingWifiScans.value = wifiEngine.remainingScanQuota()
         _servingCell.value = cellReadout.servingCell
@@ -211,6 +251,30 @@ class WiCellRepository(
         _simSlotCount.value = cellReadout.simSlotCount
         if (_selectedSimSlot.value >= cellReadout.simSlotCount) {
             _selectedSimSlot.value = 0
+        }
+
+        // Feed live signal into Geiger audio finder if active
+        if (_isGeigerActive.value) {
+            val cellMode = _geigerCellMode.value
+            val dbm = if (cellMode) {
+                cellReadout.servingCell?.primarySignalDbm ?: -125
+            } else {
+                val targetBssid = _geigerTargetBssid.value
+                if (!targetBssid.isNullOrBlank()) {
+                    aps.firstOrNull { it.bssid.equals(targetBssid, ignoreCase = true) }?.rssiDbm
+                        ?: wifi.rssiDbm.takeIf { wifi.isConnected } ?: -95
+                } else {
+                    wifi.rssiDbm.takeIf { wifi.isConnected } ?: -95
+                }
+            }
+            geigerAudio.updateSignal(dbm, isCell = cellMode)
+        }
+
+        // Refresh Home Screen Widget (throttled to every 15s)
+        val widgetNow = System.currentTimeMillis()
+        if (widgetNow - lastWidgetUpdateMs >= 15_000L) {
+            lastWidgetUpdateMs = widgetNow
+            runCatching { WiCellHomeWidgetProvider.updateAllWidgets(context, wifi, cellReadout.servingCell) }
         }
 
         // Rolling 90-point charts
@@ -442,6 +506,272 @@ class WiCellRepository(
         _walkPoints.value = emptyList()
     }
 
+    // Floor Plan Wi-Fi Heatmap Points (Feature #25)
+    fun addHeatmapPoint(xNorm: Float, yNorm: Float, label: String = "") {
+        val wifi = _wifiConnection.value
+        val rssi = if (wifi.isConnected && wifi.rssiDbm > -115) wifi.rssiDbm else -95
+        val point = HeatmapPoint(
+            id = System.currentTimeMillis(),
+            xNorm = xNorm.coerceIn(0.02f, 0.98f),
+            yNorm = yNorm.coerceIn(0.02f, 0.98f),
+            rssiDbm = rssi,
+            ssid = wifi.ssid.ifBlank { "Wi-Fi" },
+            bssid = wifi.bssid,
+            channel = wifi.channel,
+            linkSpeedMbps = wifi.linkSpeedMbps,
+            label = label.trim().ifBlank { "#${_heatmapPoints.value.size + 1}" }
+        )
+        _heatmapPoints.value = _heatmapPoints.value + point
+    }
+
+    fun undoHeatmapPoint() {
+        val cur = _heatmapPoints.value
+        if (cur.isNotEmpty()) _heatmapPoints.value = cur.dropLast(1)
+    }
+
+    fun clearHeatmapPoints() {
+        _heatmapPoints.value = emptyList()
+    }
+
+    suspend fun exportHeatmapPng(background: Bitmap? = null): File = withContext(Dispatchers.IO) {
+        val width = 1200
+        val height = 900
+        val outBmp = createBitmap(width, height)
+        val canvas = Canvas(outBmp)
+        canvas.drawColor(AndroidColor.rgb(12, 17, 23))
+
+        if (background != null) {
+            val dest = android.graphics.Rect(0, 0, width, height)
+            canvas.drawBitmap(background, null, dest, Paint(Paint.FILTER_BITMAP_FLAG))
+        } else {
+            val gridPaint = Paint().apply {
+                color = AndroidColor.argb(65, 148, 163, 184)
+                strokeWidth = 2f
+            }
+            for (x in 0..width step 100) canvas.drawLine(x.toFloat(), 0f, x.toFloat(), height.toFloat(), gridPaint)
+            for (y in 0..height step 100) canvas.drawLine(0f, y.toFloat(), width.toFloat(), y.toFloat(), gridPaint)
+        }
+
+        val pts = _heatmapPoints.value
+        val grid = WifiHeatmapInterpolator.interpolateGrid(pts, cols = 48, rows = 36)
+        if (grid != null) {
+            val cellW = width.toFloat() / 48f
+            val cellH = height.toFloat() / 36f
+            val cellPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+            for (r in grid.indices) {
+                for (c in grid[r].indices) {
+                    cellPaint.color = WifiHeatmapInterpolator.rssiToHeatmapArgb(grid[r][c], alpha = 155)
+                    canvas.drawRect(c * cellW, r * cellH, (c + 1) * cellW + 1f, (r + 1) * cellH + 1f, cellPaint)
+                }
+            }
+        }
+
+        val pinPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.WHITE }
+        val pinRingPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = AndroidColor.BLACK
+            style = Paint.Style.STROKE
+            strokeWidth = 3f
+        }
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = AndroidColor.WHITE
+            textSize = 24f
+            isFakeBoldText = true
+            setShadowLayer(4f, 0f, 1f, AndroidColor.BLACK)
+        }
+        for (pt in pts) {
+            val cx = pt.xNorm * width
+            val cy = pt.yNorm * height
+            canvas.drawCircle(cx, cy, 11f, pinPaint)
+            canvas.drawCircle(cx, cy, 11f, pinRingPaint)
+            canvas.drawText("${pt.rssiDbm} dBm", (cx + 15f).coerceAtMost(width - 140f), cy + 8f, textPaint)
+        }
+
+        val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val file = File(exportDir, "wicelllog_heatmap_$stamp.png")
+        FileOutputStream(file).use { out ->
+            outBmp.compress(Bitmap.CompressFormat.PNG, 95, out)
+        }
+        outBmp.recycle()
+        file
+    }
+
+    // Geiger Audio Signal Finder (Feature #26)
+    fun startGeigerAudio(isCellMode: Boolean, targetWifiBssid: String? = null) {
+        _geigerCellMode.value = isCellMode
+        _geigerTargetBssid.value = targetWifiBssid
+        _isGeigerActive.value = true
+        val initialDbm = if (isCellMode) {
+            _servingCell.value?.primarySignalDbm ?: -110
+        } else {
+            if (!targetWifiBssid.isNullOrBlank()) {
+                _wifiScanAps.value.firstOrNull { it.bssid.equals(targetWifiBssid, ignoreCase = true) }?.rssiDbm ?: -75
+            } else {
+                _wifiConnection.value.rssiDbm.takeIf { _wifiConnection.value.isConnected } ?: -75
+            }
+        }
+        geigerAudio.start(initialDbm, isCellMode)
+    }
+
+    fun stopGeigerAudio() {
+        _isGeigerActive.value = false
+        geigerAudio.stop()
+    }
+
+    private fun updateWifiApTimeSeries(aps: List<WifiScanAp>) {
+        if (aps.isEmpty()) return
+        val now = System.currentTimeMillis()
+        synchronized(apHistoryMap) {
+            for (ap in aps.take(18)) {
+                val list = apHistoryMap.getOrPut(ap.bssid.uppercase(Locale.US)) { mutableListOf() }
+                list += now to ap.rssiDbm
+                if (list.size > 30) list.removeAt(0)
+            }
+            val metaByBssid = aps.associateBy { it.bssid.uppercase(Locale.US) }
+            val series = apHistoryMap.entries
+                .mapNotNull { (bssid, samples) ->
+                    val ap = metaByBssid[bssid] ?: return@mapNotNull null
+                    WifiApTimeSeries(
+                        bssid = ap.bssid,
+                        ssid = ap.ssid,
+                        band = ap.band,
+                        channel = ap.channel,
+                        samples = samples.toList()
+                    )
+                }
+                .sortedByDescending { it.latestDbm }
+                .take(12)
+            _wifiApTimeSeries.value = series
+        }
+    }
+
+    // LAN Intruder Detection & Trusted Watchlist (Feature #30)
+    suspend fun reconcileLanScanWithWatchlist(hosts: List<LanHost>): Pair<List<LanHost>, Int> =
+        withContext(Dispatchers.IO) {
+            val now = System.currentTimeMillis()
+            val existing = dao.getAllKnownLanDevices().associateBy { it.deviceKey }
+            val hasBaseline = existing.isNotEmpty()
+            var newIntruderCount = 0
+            val locCtx = AppLocaleManager.localizedContext(context)
+
+            val enriched = hosts.map { host ->
+                val key = host.macAddress.takeIf { it.isNotBlank() }?.uppercase(Locale.US) ?: "IP:${host.ipAddress}"
+                val prev = existing[key]
+                val isNew = prev == null
+                val isTrusted = prev?.isTrusted ?: (host.isGateway || host.isLocalDevice)
+                val customName = prev?.customName.orEmpty()
+                val isIntruder = hasBaseline && isNew && !isTrusted
+
+                dao.upsertKnownLanDevice(
+                    KnownLanDeviceEntity(
+                        deviceKey = key,
+                        ipAddress = host.ipAddress,
+                        macAddress = host.macAddress,
+                        hostname = host.hostname.ifBlank { prev?.hostname.orEmpty() },
+                        vendor = host.vendor.ifBlank { prev?.vendor.orEmpty() },
+                        deviceType = host.deviceType,
+                        customName = customName,
+                        isTrusted = isTrusted,
+                        firstSeenMs = prev?.firstSeenMs ?: now,
+                        lastSeenMs = now,
+                        seenCount = (prev?.seenCount ?: 0) + 1
+                    )
+                )
+
+                if (isIntruder) {
+                    newIntruderCount++
+                    dao.insertEvent(
+                        RfEventEntity(
+                            timestampMs = now,
+                            category = "LAN_INTRUDER",
+                            title = locCtx.getString(R.string.event_lan_intruder_title, host.ipAddress),
+                            details = "${host.deviceType} ${host.hostname.ifBlank { host.vendor }}".trim()
+                        )
+                    )
+                }
+
+                host.copy(
+                    isNewIntruder = isIntruder,
+                    isTrusted = isTrusted,
+                    customName = customName
+                )
+            }
+            enriched to newIntruderCount
+        }
+
+    suspend fun setLanDeviceTrusted(deviceKey: String, trusted: Boolean) = withContext(Dispatchers.IO) {
+        dao.setLanDeviceTrusted(deviceKey, trusted)
+    }
+
+    suspend fun setLanDeviceCustomName(deviceKey: String, customName: String) = withContext(Dispatchers.IO) {
+        dao.setLanDeviceCustomName(deviceKey, customName.trim())
+    }
+
+    // Continuous Host Uptime Watcher (Feature #31)
+    suspend fun addWatchedHost(label: String, host: String, port: Int = 0) = withContext(Dispatchers.IO) {
+        val cleanHost = host.trim()
+        if (cleanHost.isBlank()) return@withContext
+        dao.upsertWatchedHost(
+            WatchedHostEntity(
+                host = cleanHost,
+                label = label.trim().ifBlank { cleanHost },
+                port = port.coerceIn(0, 65535)
+            )
+        )
+    }
+
+    suspend fun deleteWatchedHost(host: String) = withContext(Dispatchers.IO) {
+        dao.deleteWatchedHost(host)
+    }
+
+    suspend fun checkAllWatchedHosts(): List<WatchedHostEntity> = withContext(Dispatchers.IO) {
+        val list = dao.getAllWatchedHosts()
+        val now = System.currentTimeMillis()
+        val locCtx = AppLocaleManager.localizedContext(context)
+        list.map { item ->
+            val (isUp, rtt) = proDiagnostics.probeWatchedHost(item.host, item.port)
+            val prevUp = item.lastUp
+            val updated = item.copy(
+                lastUp = isUp,
+                lastRttMs = rtt,
+                lastCheckedMs = now,
+                totalChecks = item.totalChecks + 1,
+                upChecks = item.upChecks + if (isUp) 1 else 0,
+                consecutiveFailures = if (isUp) 0 else item.consecutiveFailures + 1
+            )
+            dao.upsertWatchedHost(updated)
+
+            if (prevUp == true && !isUp) {
+                dao.insertEvent(
+                    RfEventEntity(
+                        timestampMs = now,
+                        category = "HOST_DOWN",
+                        title = locCtx.getString(R.string.event_host_down_title, item.label),
+                        details = "${item.host}${if (item.port > 0) ":${item.port}" else ""}"
+                    )
+                )
+            } else if (prevUp == false && isUp) {
+                dao.insertEvent(
+                    RfEventEntity(
+                        timestampMs = now,
+                        category = "HOST_UP",
+                        title = locCtx.getString(R.string.event_host_up_title, item.label),
+                        details = "${item.host} (${rtt?.let { "%.1f ms".format(Locale.US, it) } ?: "OK"})"
+                    )
+                )
+            }
+            updated
+        }
+    }
+
+    suspend fun exportDiagnosticReport(markdown: String): File = withContext(Dispatchers.IO) {
+        val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val file = File(exportDir, "wicelllog_report_$stamp.md")
+        FileWriter(file).use { it.write(markdown) }
+        file
+    }
+
     suspend fun saveWolTarget(name: String, mac: String, broadcastIp: String, port: Int) {
         withContext(Dispatchers.IO) {
             dao.upsertWolTarget(
@@ -470,14 +800,16 @@ class WiCellRepository(
             "json" -> "json"
             "geojson" -> "geojson"
             "kml" -> "kml"
+            "wigle" -> "wigle.csv"
             else -> "csv"
         }
         val file = File(exportDir, "wicelllog_$stamp.$ext")
         FileWriter(file).use { writer ->
-            when (ext) {
+            when (format.lowercase()) {
                 "json" -> RfDataExporter.exportJson(samples, towers, writer)
                 "geojson" -> RfDataExporter.exportGeoJson(samples, towers, writer)
                 "kml" -> RfDataExporter.exportKml("WiCellLog $stamp", samples, towers, writer)
+                "wigle" -> RfDataExporter.exportWigleCsv(samples, _wifiScanAps.value, locationProvider.location.value, writer)
                 else -> RfDataExporter.exportCsv(samples, writer)
             }
         }

@@ -1,7 +1,9 @@
 package com.wicelllog.analyzer.ui.tools
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -16,15 +18,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Computer
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Dns
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lan
 import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Scanner
+import androidx.compose.material.icons.filled.VerifiedUser
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -39,6 +45,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -54,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wicelllog.analyzer.R
+import com.wicelllog.analyzer.data.model.LanHost
 import com.wicelllog.analyzer.data.model.PortScanPreset
 import com.wicelllog.analyzer.ui.MainViewModel
 import com.wicelllog.analyzer.ui.localizedDeviceType
@@ -117,9 +126,15 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
     var wolMac by remember { mutableStateOf("") }
     var wolBroadcast by remember { mutableStateOf("255.255.255.255") }
     var cidrInput by remember { mutableStateOf("192.168.1.10/24") }
+    var renameHostTarget by remember { mutableStateOf<LanHost?>(null) }
+    var renameInput by remember { mutableStateOf("") }
 
     val tabs = listOf(
         stringResource(R.string.tools_tab_lan),
+        stringResource(R.string.tools_tab_watcher),
+        stringResource(R.string.tools_tab_speed),
+        stringResource(R.string.tools_tab_trace),
+        stringResource(R.string.tools_tab_security),
         stringResource(R.string.tools_tab_ports),
         stringResource(R.string.tools_tab_services),
         stringResource(R.string.tools_tab_ping),
@@ -195,9 +210,15 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                                 .clickable {
                                     targetInput = host.ipAddress
                                     viewModel.setPortTarget(host.ipAddress)
-                                    selectedTab = 1
+                                    selectedTab = 5
                                 },
-                            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (host.isNewIntruder) {
+                                    SignalCritical.copy(alpha = 0.12f)
+                                } else {
+                                    MaterialTheme.colorScheme.surfaceContainer
+                                }
+                            )
                         ) {
                             Row(
                                 modifier = Modifier
@@ -209,15 +230,60 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                                 Icon(
                                     if (host.isGateway) Icons.Default.Router else Icons.Default.Computer,
                                     contentDescription = null,
-                                    tint = if (host.isGateway) SignalExcellent else WifiCyan
+                                    tint = when {
+                                        host.isNewIntruder -> SignalCritical
+                                        host.isGateway || host.isTrusted -> SignalExcellent
+                                        else -> WifiCyan
+                                    }
                                 )
                                 Spacer(Modifier.width(10.dp))
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = host.ipAddress + if (host.hostname.isNotBlank()) " (${host.hostname})" else "",
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                                    val displayName = buildString {
+                                        if (host.customName.isNotBlank()) {
+                                            append("${host.customName} • ")
+                                        }
+                                        append(host.ipAddress)
+                                        if (host.hostname.isNotBlank()) append(" (${host.hostname})")
+                                    }
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = displayName,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.weight(1f, fill = false)
+                                        )
+                                        if (host.isNewIntruder) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background(SignalCritical.copy(alpha = 0.2f))
+                                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.tools_lan_intruder_badge),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = SignalCritical,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            }
+                                        } else if (host.isTrusted) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(4.dp))
+                                                    .background(SignalExcellent.copy(alpha = 0.16f))
+                                                    .padding(horizontal = 5.dp, vertical = 1.dp)
+                                            ) {
+                                                Text(
+                                                    text = stringResource(R.string.tools_lan_trusted_badge),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = SignalExcellent
+                                                )
+                                            }
+                                        }
+                                    }
                                     val localizedType = localizedDeviceType(host.deviceType)
                                     Text(
                                         text = buildString {
@@ -236,18 +302,51 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                                         )
                                     }
                                 }
-                                Text(
-                                    text = "${host.rttMs} ms",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = WifiCyan
-                                )
+                                Column(horizontalAlignment = Alignment.End) {
+                                    Text(
+                                        text = "${host.rttMs} ms",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = WifiCyan
+                                    )
+                                    Row {
+                                        IconButton(
+                                            onClick = { viewModel.setLanHostTrusted(host, !host.isTrusted) },
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.VerifiedUser,
+                                                contentDescription = if (host.isTrusted) stringResource(R.string.tools_lan_untrust) else stringResource(R.string.tools_lan_trust),
+                                                tint = if (host.isTrusted) SignalExcellent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                        IconButton(
+                                            onClick = {
+                                                renameHostTarget = host
+                                                renameInput = host.customName
+                                            },
+                                            modifier = Modifier.size(30.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Default.Edit,
+                                                contentDescription = stringResource(R.string.tools_lan_rename),
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
                 }
             }
 
-            1 -> {
+            1 -> HostWatcherTab(viewModel = viewModel)
+            2 -> SpeedAndLanBenchTab(viewModel = viewModel)
+            3 -> TraceAndMtuTab(viewModel = viewModel)
+            4 -> SecurityAuditToolsTab(viewModel = viewModel)
+
+            5 -> {
                 // TCP PORT SCANNER & BANNER GRABBER
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -346,7 +445,7 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                 }
             }
 
-            2 -> {
+            6 -> {
                 // mDNS / BONJOUR & SSDP / UPnP SERVICE BROWSER
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -400,7 +499,7 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                 }
             }
 
-            3 -> {
+            7 -> {
                 // PING & JITTER + DNS RESOLVER BENCHMARK
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
@@ -529,8 +628,8 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                 }
             }
 
-            4 -> {
-                // WAKE-ON-LAN + CIDR SUBNET CALCULATOR + ON-DEMAND PUBLIC IP
+            8 -> {
+                // WAKE-ON-LAN + CIDR SUBNET CALCULATOR + ON-DEMAND PUBLIC IP + RDAP/WHOIS
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(14.dp),
@@ -662,8 +761,41 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                             }
                         }
                     }
+
+                    item {
+                        RdapWhoisCard(viewModel = viewModel)
+                    }
                 }
             }
         }
+    }
+
+    renameHostTarget?.let { targetHost ->
+        AlertDialog(
+            onDismissRequest = { renameHostTarget = null },
+            title = { Text(stringResource(R.string.tools_lan_rename_title)) },
+            text = {
+                OutlinedTextField(
+                    value = renameInput,
+                    onValueChange = { renameInput = it },
+                    label = { Text(stringResource(R.string.tools_lan_rename_hint)) },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.setLanHostCustomName(targetHost, renameInput)
+                    renameHostTarget = null
+                }) {
+                    Text(stringResource(R.string.save))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { renameHostTarget = null }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
     }
 }

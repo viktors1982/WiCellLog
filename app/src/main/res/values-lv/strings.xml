@@ -15,6 +15,7 @@
     <string name="stop">Apturēt</string>
     <string name="save">Saglabāt</string>
     <string name="clear">Notīrīt</string>
+    <string name="cancel">Atcelt</string>
     <string name="delete">Dzēst</string>
     <string name="cd_back">Atpakaļ</string>
     <string name="filter_all">Visi</string>
@@ -68,7 +69,6 @@
     <string name="wifi_tab_spectrum">Spektrs</string>
     <string name="wifi_tab_networks">Tīkli</string>
     <string name="wifi_tab_security">Drošība</string>
-    <string name="wifi_tab_walk">Mērījumi</string>
     <string name="wifi_scan_now">Skenēt Wi-Fi</string>
     <string name="wifi_ap_count_summary">%1$d AP • 2.4G: %2$d • 5G: %3$d • 6G: %4$d</string>
     <string name="wifi_throttle_note">Android ierobežo Wi-Fi skenēšanu līdz 4 reizēm 2 minūtēs. Atlicis: %1$d</string>
@@ -339,4 +339,203 @@
     <string name="onboarding_step2_desc">Parādi mobilos torņus OpenStreetMap kartē ar BeaconDB, bezsaistes OpenCelliD CSV un RF triangulāciju — plus LAN skeneris, portu skeneris, mDNS/UPnP, Ping, DNS tests un WoL.</string>
     <string name="onboarding_step3_title">Privātums un atļaujas</string>
     <string name="onboarding_step3_desc">Visi žurnāli tiek glabāti lokāli tavā ierīcē. Piešķir atrašanās vietas un tālruņa atļaujas, lai Android ļautu nolasīt Wi-Fi SSID un mobilo torņu ID.</string>
+
+    <!-- v2.0 Pro funkcijas (#25–#44) -->
+    <!-- Sākuma ekrāna logrīks -->
+    <string name="widget_title">WiCellLog RF</string>
+    <string name="widget_description">Reāllaika 5G/LTE RSRP, joslas un Wi-Fi RSSI logrīks</string>
+    <string name="widget_time_placeholder">--:--</string>
+
+    <!-- Gatavība un diagnostikas atskaite -->
+    <string name="live_readiness_title">Savienojuma gatavība</string>
+    <string name="live_readiness_subtitle">Piemērotība 4K straumēšanai, spēlēm, videozvaniem un VoIP</string>
+    <string name="activity_streaming_4k">4K video</string>
+    <string name="activity_gaming">Spēles</string>
+    <string name="activity_video_call">Videozvani</string>
+    <string name="activity_voip">VoIP</string>
+    <string name="live_share_report">Atskaite</string>
+    <string name="report_share_title">Kopīgot tīkla diagnostikas atskaiti</string>
+
+    <!-- Wi-Fi Pro cilnes -->
+    <string name="wifi_tab_time_graph">Laika grafiks</string>
+    <string name="wifi_tab_heatmap">Siltumkarte</string>
+    <string name="wifi_tab_qr">Wi-Fi QR</string>
+    <string name="wifi_time_graph_title">Vairāku AP signāla vēsture</string>
+    <string name="wifi_time_graph_subtitle">Attēlo RSSI stabilitāti un periodiskus traucējumus laika gaitā</string>
+    <string name="wifi_time_graph_empty">Veic dažas Wi-Fi skenēšanas vai pagaidi mērījumus, lai uzzīmētu AP vēsturi.</string>
+    <string name="wifi_time_stats_fmt">Min %1$d • Vid %2$d • Maks %3$d dBm</string>
+    <string name="wifi_roaming_audit_title">802.11k/v/r viesabonēšanas, PMF un DFS audits</string>
+    <string name="wifi_dfs_warning">DFS radars</string>
+    <string name="wifi_geiger_on">Geigera skaņa IESL.</string>
+    <string name="wifi_geiger_off">Geigera signāla meklētājs</string>
+    <string name="wifi_geiger_desc">Toņa augstums un klikšķu ātrums pieaug, tuvojoties signālam — meklē AP bez skatīšanās ekrānā.</string>
+    <string name="wifi_geiger_track_ap">Meklēt AP ar Geigera skaņu</string>
+    <string name="wifi_heatmap_title">Interaktīva telpu plāna Wi-Fi siltumkarte</string>
+    <string name="wifi_heatmap_subtitle">Pieskaries plānam pārvietojoties, lai atzīmētu RSSI punktus un uzzīmētu pārklājuma siltumkarti.</string>
+    <string name="wifi_heatmap_load_plan">Ielādēt plānu</string>
+    <string name="wifi_heatmap_clear_plan">Režģis</string>
+    <string name="wifi_heatmap_undo">Atsaukt</string>
+    <string name="wifi_heatmap_export_png">Eksportēt PNG</string>
+    <string name="wifi_heatmap_share_title">Kopīgot Wi-Fi siltumkartes PNG</string>
+    <string name="wifi_heatmap_opacity">Siltumkartes caurspīdība: %1$d%%</string>
+    <plurals name="wifi_heatmap_points_fmt">
+        <item quantity="zero">%1$d mērījumu punktu • Pieskaries kartei</item>
+        <item quantity="one">%1$d mērījuma punkts • Pieskaries kartei</item>
+        <item quantity="other">%1$d mērījumu punkti • Pieskaries kartei</item>
+    </plurals>
+    <string name="wifi_qr_title">Wi-Fi QR koda ģenerators</string>
+    <string name="wifi_qr_subtitle" formatted="false">Skenējams Android/iOS Wi-Fi QR kods (100% bezsaistē, parole nekur netiek sūtīta).</string>
+    <string name="wifi_qr_ssid_hint">Tīkla SSID</string>
+    <string name="wifi_qr_pass_hint">Wi-Fi parole</string>
+    <string name="wifi_qr_hidden">Slēpts tīkls</string>
+    <string name="wifi_qr_use_connected">Izmantot aktīvo SSID</string>
+    <string name="wifi_qr_enter_ssid">Ievadi SSID, lai izveidotu skenējamu QR kodu.</string>
+
+    <!-- Torņi un RF Pro -->
+    <string name="cell_tab_align">Antena un RF</string>
+    <string name="cell_map_sector_cone">Sektors</string>
+    <string name="cell_map_rsrp_dots">RSRP punkti</string>
+    <string name="cell_map_oled_dark">Tumšā karte</string>
+    <string name="cell_ca_title">3GPP nesēju agregācija (CA) un maks. PHY</string>
+    <string name="cell_ca_subtitle">Novērtētais maksimālais ātrums pēc joslas, platuma, CQI/SINR un kaimiņu nesējiem</string>
+    <string name="cell_ca_est_peak">Novērt. maks. DL</string>
+    <string name="cell_ca_modulation">Modulācija</string>
+    <string name="cell_ca_secondary">Papildu CA joslas: %1$s</string>
+    <string name="cell_align_title">5G / LTE virzienantenas regulēšana</string>
+    <string name="cell_align_subtitle">Maks. RSRP/SINR fiksācija + magnētiskais kompass + Geigera skaņas indikators</string>
+    <string name="cell_align_live_heading">Virziens</string>
+    <string name="cell_align_peak_rsrp">Maks. RSRP</string>
+    <string name="cell_align_peak_sinr">Maks. SINR</string>
+    <string name="cell_align_peak_heading">Labākais azimuts</string>
+    <string name="cell_align_reset_peak">Atiestatīt maks.</string>
+    <string name="cell_align_turn_right">Pagriez %1$d° pa labi →</string>
+    <string name="cell_align_turn_left">← Pagriez %1$d° pa kreisi</string>
+    <string name="cell_align_locked">Noregulēts pret torni (±5°)</string>
+    <string name="cell_rf_calc_title">Bezsaistes RF inženierijas kalkulators</string>
+    <string name="cell_rf_calc_subtitle">3GPP eNB/gNB ↔ Cell ID, EARFCN/NR-ARFCN dekoders, FSPL un 1. Freneļa zona</string>
+    <string name="cell_rf_calc_arfcn_hint">EARFCN / NR-ARFCN (piem., 1850 vai 640000)</string>
+    <string name="cell_rf_calc_eci_hint">LTE ECI vai 5G NCI (piem., 3160323)</string>
+    <string name="cell_rf_calc_dist_hint">Attālums (km)</string>
+    <string name="cell_rf_calc_freq_hint">Frekvence (MHz)</string>
+    <string name="cell_rf_calc_fspl">FSPL zudumi</string>
+    <string name="cell_rf_calc_fresnel">1. Freneļa zona</string>
+    <string name="cell_rf_calc_rx">Novērt. Rx</string>
+
+    <!-- Rīku Pro cilnes -->
+    <string name="tools_tab_watcher">Uzraugs</string>
+    <string name="tools_tab_speed">Ātrums un Bloat</string>
+    <string name="tools_tab_trace">Trace un MTU</string>
+    <string name="tools_tab_security">Drošība</string>
+    <string name="tools_lan_intruder_badge">JAUNS</string>
+    <string name="tools_lan_trusted_badge">Uzticams</string>
+    <string name="tools_lan_trust">Uzticēties</string>
+    <string name="tools_lan_untrust">Noņemt</string>
+    <string name="tools_lan_rename">Pārdēvēt</string>
+    <string name="tools_lan_rename_title">Ierīces nosaukums</string>
+    <string name="tools_lan_rename_hint">Pielāgots nosaukums (piem., Viesistabas TV)</string>
+    <string name="tools_watcher_title">Nepārtrauktais serveru pieejamības uzraugs</string>
+    <string name="tools_watcher_subtitle" formatted="false">Uzrauga maršrutētājus, serverus un IoT portus ar pieejamības % un pārrāvumu žurnālu.</string>
+    <string name="tools_watcher_label_hint">Nosaukums (piem., Home Assistant)</string>
+    <string name="tools_watcher_host_hint">Adrese / IP (piem., 192.168.1.10)</string>
+    <string name="tools_watcher_port_hint">TCP ports (0 = Ping)</string>
+    <string name="tools_watcher_add">Pievienot mērķi</string>
+    <string name="tools_watcher_check_now">Pārbaudīt visus</string>
+    <string name="tools_watcher_auto_start">Auto uzraudzība (15s)</string>
+    <string name="tools_watcher_auto_stop">Apturēt uzraugu</string>
+    <string name="tools_watcher_up">TIEŠSAISTĒ</string>
+    <string name="tools_watcher_down">NEPIEEJAMS</string>
+    <string name="tools_watcher_pending">GAIDA</string>
+    <string name="tools_watcher_uptime_fmt">Pieejamība %1$d%% (%2$d/%3$d)</string>
+
+    <string name="tools_bloat_title">Bufferbloat (A+–F) un WAN ātruma tests</string>
+    <string name="tools_bloat_subtitle">Mēra tukšgaitas un noslogoto aizturi lejupielādes/augšupielādes laikā.</string>
+    <string name="tools_bloat_start">Sākt ātruma un Bufferbloat testu</string>
+    <string name="tools_bloat_idle">Tukšg. RTT</string>
+    <string name="tools_bloat_dl_delta">DL Bloat</string>
+    <string name="tools_bloat_ul_delta">UL Bloat</string>
+    <string name="tools_bloat_phase_idle">Gatavs</string>
+    <string name="tools_bloat_phase_ping">Mēra sākuma aizturi…</string>
+    <string name="tools_bloat_phase_dl">Mēra lejupielādi un noslogoto aizturi…</string>
+    <string name="tools_bloat_phase_ul">Mēra augšupielādi un noslogoto aizturi…</string>
+    <string name="tools_bloat_phase_done">Pabeigts</string>
+    <string name="tools_bloat_phase_fail">Neizdevās</string>
+
+    <string name="tools_iperf_title">Lokālā LAN ātruma tests (Mini-iPerf)</string>
+    <string name="tools_iperf_subtitle">Mēra tīru lokālā Wi-Fi ↔ LAN ātrumu starp divām WiCellLog ierīcēm vai `nc -l -p 5201`.</string>
+    <string name="tools_iperf_host_hint">LAN servera IP</string>
+    <string name="tools_iperf_port_hint">Ports</string>
+    <string name="tools_iperf_run_client">Klients (5s)</string>
+    <string name="tools_iperf_run_server">Serveris (20s)</string>
+    <string name="tools_iperf_avg">Vid. ātrums</string>
+    <string name="tools_iperf_peak">Maks. ātrums</string>
+    <string name="tools_iperf_transferred">Pārsūtīts</string>
+
+    <string name="tools_trace_title">Vizuālais Traceroute pa mezgliem</string>
+    <string name="tools_trace_subtitle">Bez-root TTL ceļa izpēte ar privāto un CGNAT mezglu noteikšanu.</string>
+    <string name="tools_trace_start">Izsekot maršrutu</string>
+    <string name="tools_trace_cgnat_tag">CGNAT</string>
+    <string name="tools_trace_lan_tag">Privāts</string>
+    <string name="tools_mtu_title">Path MTU noteikšana (PMTUD)</string>
+    <string name="tools_mtu_subtitle">Binārā meklēšana maksimālajam nefragmentētajam IPv4 izmēram (1500 / 1492 / 1420).</string>
+    <string name="tools_mtu_start">Noteikt Path MTU</string>
+    <plurals name="tools_mtu_result_fmt">
+        <item quantity="zero">Optimālais Path MTU: %1$d baiti (%2$d testu)</item>
+        <item quantity="one">Optimālais Path MTU: %1$d baiti (%2$d tests)</item>
+        <item quantity="other">Optimālais Path MTU: %1$d baiti (%2$d testi)</item>
+    </plurals>
+
+    <string name="tools_tls_title">SSL / TLS sertifikātu un HTTP galveņu inspektors</string>
+    <string name="tools_tls_subtitle">Pārbauda TLS 1.3/1.2 šifru, X.509 termiņu, SAN, SHA-256 un HSTS/CSP/XFO galvenes.</string>
+    <string name="tools_tls_host_hint">HTTPS domēns (piem., cloudflare.com)</string>
+    <string name="tools_tls_inspect">Pārbaudīt TLS un galvenes</string>
+    <plurals name="tools_tls_expiry_fmt">
+        <item quantity="zero">Derīgs vēl %1$d dienu</item>
+        <item quantity="one">Derīgs vēl %1$d dienu</item>
+        <item quantity="other">Derīgs vēl %1$d dienas</item>
+    </plurals>
+    <string name="tools_tls_expired">BEIDZIES TERMIŅŠ</string>
+
+    <string name="tools_nat_title">CGNAT, dubultā NAT, IPv6 un portāla audits</string>
+    <string name="tools_nat_subtitle">Pārbauda CGNAT (100.64.0.0/10), dubulto NAT, IPv6 sasniedzamību un Privāto DNS.</string>
+    <string name="tools_nat_run">Veikt WAN un NAT auditu</string>
+    <string name="nat_verdict_direct">Tieša publiskā IP (bez NAT)</string>
+    <string name="nat_verdict_single">Tīrs vienkāršais NAT</string>
+    <string name="nat_verdict_cgnat">Konstatēts CGNAT (100.64.0.0/10)</string>
+    <string name="nat_verdict_double">Konstatēts dubultais NAT</string>
+    <string name="nat_verdict_captive">Nepieciešama pieslēgšanās portālā</string>
+    <string name="nat_verdict_offline">Bezsaistē / nav maršruta</string>
+
+    <string name="tools_router_title">Maršrutētāja ievainojamību un UPnP audits</string>
+    <string name="tools_router_subtitle">Pārbauda vārtejas Telnet, FTP, SMB, TR-069, UPnP, SNMP un Wi-Fi/WPS drošību.</string>
+    <string name="tools_router_run">Auditēt maršrutētāju</string>
+    <string name="tools_router_clean">Kritiski atvērti vārtejas porti vai vāja Wi-Fi drošība netika konstatēta.</string>
+    <string name="router_find_telnet">Atvērts Telnet (23) — nešifrēta piekļuve</string>
+    <string name="router_find_ftp">Atvērts FTP (21) uz maršrutētāja</string>
+    <string name="router_find_http">Nešifrēts HTTP (80) admin panelis bez HTTPS</string>
+    <string name="router_find_smb">Atvērta SMB (445) failu koplietošana</string>
+    <string name="router_find_upnp">Ieslēgts UPnP — pārbaudi automātisko portu pāradresāciju</string>
+    <string name="router_find_snmp">Atvērts SNMP (161) uz maršrutētāja</string>
+    <string name="router_find_tr069">Atvērts ISP TR-069 CWMP (7547) ports</string>
+    <string name="router_find_winbox">Atvērts MikroTik WinBox (8291) lokālajā tīklā</string>
+    <string name="router_find_weak_wifi">Vāja Wi-Fi drošība (Atvērts / WEP / vecs WPA)</string>
+    <string name="router_find_wps">Ieslēgts WPS — ieteicams izslēgt aizsardzībai pret PIN uzminēšanu</string>
+
+    <string name="tools_rdap_title">WHOIS / RDAP domēnu un IP inspektors</string>
+    <string name="tools_rdap_subtitle">Bez-atslēgas RDAP pārbaude reģistratoram, ASN/īpašniekam, CIDR blokam un vārdu serveriem.</string>
+    <string name="tools_rdap_hint">Domēns vai IP (piem., cloudflare.com vai 1.1.1.1)</string>
+    <string name="tools_rdap_lookup">Meklēt RDAP / WHOIS</string>
+
+    <!-- Žurnālu Pro eksports -->
+    <string name="logs_export_wigle">WiGLE CSV</string>
+    <string name="logs_export_report">Atskaite (.md)</string>
+
+    <!-- Pro notikumi un paziņojumi -->
+    <string name="event_lan_intruder_title">Jauna LAN ierīce → %1$s</string>
+    <string name="event_host_down_title">Serveris NEPIEEJAMS → %1$s</string>
+    <string name="event_host_up_title">Serveris atjaunots → %1$s</string>
+    <plurals name="banner_lan_intruders_found">
+        <item quantity="zero">Brīdinājums: atklāts %1$d jaunu nezināmu LAN ierīču!</item>
+        <item quantity="one">Brīdinājums: atklāta %1$d jauna nezināma LAN ierīce!</item>
+        <item quantity="other">Brīdinājums: atklātas %1$d jaunas nezināmas LAN ierīces!</item>
+    </plurals>
 </resources>

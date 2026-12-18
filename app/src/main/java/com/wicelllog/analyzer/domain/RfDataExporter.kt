@@ -2,10 +2,13 @@ package com.wicelllog.analyzer.domain
 
 import com.wicelllog.analyzer.data.local.CellTowerEntity
 import com.wicelllog.analyzer.data.local.RfSampleEntity
+import com.wicelllog.analyzer.data.model.DeviceGeoPoint
+import com.wicelllog.analyzer.data.model.WifiScanAp
 import java.io.Writer
 import java.time.Instant
 import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 /**
  * Pure-Kotlin multi-format RF telemetry exporter supporting:
@@ -18,6 +21,106 @@ object RfDataExporter {
 
     private val isoFormatter: DateTimeFormatter =
         DateTimeFormatter.ISO_OFFSET_DATE_TIME.withZone(ZoneOffset.UTC)
+    private val wigleTimeFormatter: DateTimeFormatter =
+        DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.US).withZone(ZoneOffset.UTC)
+
+    /**
+     * Exports logged samples and currently scanned Wi-Fi APs in standard WiGLE v1.4 CSV format
+     * compatible with WiGLE.net wardriving uploads and GIS import tools.
+     */
+    fun exportWigleCsv(
+        samples: List<RfSampleEntity>,
+        scanAps: List<WifiScanAp>,
+        deviceGeo: DeviceGeoPoint?,
+        writer: Writer
+    ) {
+        writer.appendLine("WigleWifi-1.4,appRelease=2.0.0,model=Android,release=16,device=WiCellLog,display=WiCellLog,board=Android,brand=WiCellLog")
+        writer.appendLine("MAC,SSID,AuthMode,FirstSeen,Channel,RSSI,CurrentLatitude,CurrentLongitude,AltitudeMeters,AccuracyMeters,Type")
+
+        val emittedKeys = HashSet<String>()
+        for (s in samples) {
+            val lat = s.latitude?.takeIf { it.isFinite() } ?: continue
+            val lon = s.longitude?.takeIf { it.isFinite() } ?: continue
+            val seen = wigleTimeFormatter.format(Instant.ofEpochMilli(s.timestampMs))
+            val acc = s.accuracyMeters ?: 10f
+
+            if (!s.wifiBssid.isNullOrBlank() && s.wifiRssiDbm != null) {
+                val key = "W:${s.wifiBssid}:${s.timestampMs / 10_000L}"
+                if (emittedKeys.add(key)) {
+                    writer.appendLine(
+                        listOf(
+                            csvEscape(s.wifiBssid),
+                            csvEscape(s.wifiSsid.orEmpty()),
+                            "[WPA2-PSK-CCMP][ESS]",
+                            seen,
+                            (s.wifiChannel ?: 0).toString(),
+                            s.wifiRssiDbm.toString(),
+                            lat.toString(),
+                            lon.toString(),
+                            "0",
+                            acc.toString(),
+                            "WIFI"
+                        ).joinToString(",")
+                    )
+                }
+            }
+
+            if (s.cellCi != null && s.cellMcc != null && s.cellMnc != null && s.cellRsrpDbm != null) {
+                val wigleType = when (s.cellGeneration) {
+                    "5G SA" -> "NR"
+                    "4G LTE", "5G NSA" -> "LTE"
+                    "3G" -> "WCDMA"
+                    "2G" -> "GSM"
+                    else -> "LTE"
+                }
+                val cellMac = "${s.cellMcc}_${s.cellMnc}_${s.cellTac ?: 0}_${s.cellCi}"
+                val key = "C:$cellMac:${s.timestampMs / 10_000L}"
+                if (emittedKeys.add(key)) {
+                    writer.appendLine(
+                        listOf(
+                            cellMac,
+                            csvEscape(s.cellOperator.orEmpty()),
+                            csvEscape(s.cellBand.orEmpty()),
+                            seen,
+                            (s.cellPci ?: 0).toString(),
+                            s.cellRsrpDbm.toString(),
+                            lat.toString(),
+                            lon.toString(),
+                            "0",
+                            acc.toString(),
+                            wigleType
+                        ).joinToString(",")
+                    )
+                }
+            }
+        }
+
+        // Also include latest scanned nearby Wi-Fi APs anchored at current GPS fix if available
+        if (deviceGeo != null && deviceGeo.latitude.isFinite() && deviceGeo.longitude.isFinite()) {
+            for (ap in scanAps) {
+                val seen = wigleTimeFormatter.format(Instant.ofEpochMilli(ap.timestampMs))
+                val key = "SCAN:${ap.bssid.uppercase(Locale.US)}:${ap.channel}"
+                if (emittedKeys.add(key)) {
+                    writer.appendLine(
+                        listOf(
+                            csvEscape(ap.bssid),
+                            csvEscape(ap.ssid),
+                            csvEscape(ap.capabilities.ifBlank { "[${ap.security.label}]" }),
+                            seen,
+                            ap.channel.toString(),
+                            ap.rssiDbm.toString(),
+                            deviceGeo.latitude.toString(),
+                            deviceGeo.longitude.toString(),
+                            "0",
+                            deviceGeo.accuracyMeters.toString(),
+                            "WIFI"
+                        ).joinToString(",")
+                    )
+                }
+            }
+        }
+        writer.flush()
+    }
 
     fun exportCsv(samples: List<RfSampleEntity>, writer: Writer) {
         writer.appendLine(

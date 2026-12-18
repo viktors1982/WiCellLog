@@ -91,6 +91,17 @@ fun LogsScreen(viewModel: MainViewModel) {
                         modifier = Modifier.weight(1f)
                     ) { Text(stringResource(R.string.logs_export_kml), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { viewModel.exportAndShare(context, "wigle") },
+                        modifier = Modifier.weight(1f)
+                    ) { Text(stringResource(R.string.logs_export_wigle), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    FilledTonalButton(
+                        onClick = { viewModel.shareDiagnosticReport(context) },
+                        modifier = Modifier.weight(1f)
+                    ) { Text(stringResource(R.string.logs_export_report), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
             }
         }
 

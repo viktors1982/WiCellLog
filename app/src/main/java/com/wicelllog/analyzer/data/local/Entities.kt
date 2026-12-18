@@ -106,3 +106,34 @@ data class WolTargetEntity(
     val port: Int = 9,
     val lastSentMs: Long = 0L
 )
+
+@Entity(
+    tableName = "known_lan_devices",
+    indices = [Index(value = ["ipAddress"])]
+)
+data class KnownLanDeviceEntity(
+    @PrimaryKey val deviceKey: String,
+    val ipAddress: String,
+    val macAddress: String = "",
+    val hostname: String = "",
+    val vendor: String = "",
+    val deviceType: String = "LAN Host",
+    val customName: String = "",
+    val isTrusted: Boolean = false,
+    val firstSeenMs: Long,
+    val lastSeenMs: Long,
+    val seenCount: Int = 1
+)
+
+@Entity(tableName = "watched_hosts")
+data class WatchedHostEntity(
+    @PrimaryKey val host: String,
+    val label: String,
+    val port: Int = 0,
+    val lastUp: Boolean? = null,
+    val lastRttMs: Double? = null,
+    val lastCheckedMs: Long = 0L,
+    val totalChecks: Int = 0,
+    val upChecks: Int = 0,
+    val consecutiveFailures: Int = 0
+)

@@ -19,6 +19,7 @@ import com.wicelllog.analyzer.data.model.WifiStandard
 import com.wicelllog.analyzer.domain.OuiVendorLookup
 import com.wicelllog.analyzer.domain.RfFrequencyDecoder
 import com.wicelllog.analyzer.domain.SubnetCidrCalculator
+import com.wicelllog.analyzer.domain.WifiIeDecoder
 import com.wicelllog.analyzer.domain.WifiSpectrumAnalyzer
 import java.net.Inet4Address
 import java.net.Inet6Address
@@ -211,6 +212,9 @@ class WifiAnalyzerEngine(private val context: Context) {
                 WifiStandard.UNKNOWN
             }
             val caps = sr.capabilities.orEmpty()
+            val rawIes = extractRawInformationElements(sr)
+            val ieFlags = WifiIeDecoder.decode(rawIes, caps, band, channel)
+            val (isMlo, mloLinks) = extractWifi7MloInfo(sr)
 
             WifiScanAp(
                 ssid = ssid,
@@ -228,7 +232,14 @@ class WifiAnalyzerEngine(private val context: Context) {
                 hasWps = WifiSpectrumAnalyzer.hasWps(caps),
                 isHidden = ssid.isBlank(),
                 vendor = OuiVendorLookup.lookupVendor(bssid),
-                isConnected = normConnected.isNotBlank() && bssid.equals(normConnected, ignoreCase = true)
+                isConnected = normConnected.isNotBlank() && bssid.equals(normConnected, ignoreCase = true),
+                supports80211k = ieFlags.supports80211k,
+                supports80211v = ieFlags.supports80211v,
+                supports80211r = ieFlags.supports80211r,
+                supportsPmf = ieFlags.supportsPmf,
+                isDfsChannel = ieFlags.isDfsChannel,
+                isWifi7Mlo = isMlo,
+                mloLinkCount = mloLinks
             )
         }.sortedByDescending { it.rssiDbm }
             .distinctBy { "${it.bssid.uppercase()}_${it.frequencyMhz}" }
@@ -262,6 +273,29 @@ class WifiAnalyzerEngine(private val context: Context) {
             ScanResult.WIFI_STANDARD_LEGACY -> WifiStandard.LEGACY
             else -> WifiStandard.UNKNOWN
         }
+    }
+
+    private fun extractRawInformationElements(sr: ScanResult): List<WifiIeDecoder.RawInformationElement> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyList()
+        return runCatching {
+            sr.informationElements.map { ie ->
+                val buf = ie.bytes
+                val dup = buf.duplicate()
+                val arr = ByteArray(dup.remaining())
+                dup.get(arr)
+                WifiIeDecoder.RawInformationElement(id = ie.id, bytes = arr)
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun extractWifi7MloInfo(sr: ScanResult): Pair<Boolean, Int> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return false to 0
+        return runCatching {
+            val mldMac = sr.apMldMacAddress
+            val links = sr.affiliatedMloLinks
+            val hasMlo = mldMac != null || links.isNotEmpty()
+            hasMlo to links.size
+        }.getOrDefault(false to 0)
     }
 
     private fun intToLittleEndianIp(ip: Int): String =

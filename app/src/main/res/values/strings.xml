@@ -15,6 +15,7 @@
     <string name="stop">Stop</string>
     <string name="save">Save</string>
     <string name="clear">Clear</string>
+    <string name="cancel">Cancel</string>
     <string name="delete">Delete</string>
     <string name="cd_back">Back</string>
     <string name="filter_all">All</string>
@@ -68,7 +69,6 @@
     <string name="wifi_tab_spectrum">Spectrum</string>
     <string name="wifi_tab_networks">APs</string>
     <string name="wifi_tab_security">Security</string>
-    <string name="wifi_tab_walk">Walk Test</string>
     <string name="wifi_scan_now">Scan Wi-Fi</string>
     <string name="wifi_ap_count_summary">%1$d APs • 2.4G: %2$d • 5G: %3$d • 6G: %4$d</string>
     <string name="wifi_throttle_note">Android limits foreground Wi-Fi scans to 4 every 2 min. Remaining: %1$d</string>
@@ -330,4 +330,199 @@
     <string name="onboarding_step2_desc">Locate cell towers on OpenStreetMap using BeaconDB, offline OpenCelliD CSVs, and on-device RF triangulation — plus non-root LAN scanner, TCP port scanner, mDNS/UPnP, Ping, DNS benchmark, and WoL.</string>
     <string name="onboarding_step3_title">Local-First Privacy &amp; Permissions</string>
     <string name="onboarding_step3_desc">All logs stay in local SQLite on your device. Grant Location and Phone State permissions so Android allows reading Wi-Fi SSIDs and cellular tower IDs.</string>
+
+    <!-- v2.0 Pro Features (#25–#44) -->
+    <!-- Widget -->
+    <string name="widget_title">WiCellLog RF</string>
+    <string name="widget_description">Live 5G/LTE RSRP, band &amp; Wi-Fi RSSI telemetry widget</string>
+    <string name="widget_time_placeholder">--:--</string>
+
+    <!-- Live Readiness & Report -->
+    <string name="live_readiness_title">Real-World Activity Readiness</string>
+    <string name="live_readiness_subtitle">Live link suitability for streaming, gaming, video calls &amp; VoIP</string>
+    <string name="activity_streaming_4k">4K Stream</string>
+    <string name="activity_gaming">Gaming</string>
+    <string name="activity_video_call">Video Call</string>
+    <string name="activity_voip">VoIP</string>
+    <string name="live_share_report">Share Report</string>
+    <string name="report_share_title">Share Network Diagnostic Report</string>
+
+    <!-- Wi-Fi Pro Tabs: Heatmap, Time Graph, Geiger, QR, 802.11k/v/r/DFS -->
+    <string name="wifi_tab_time_graph">Time Graph</string>
+    <string name="wifi_tab_heatmap">Heatmap</string>
+    <string name="wifi_tab_qr">Wi-Fi QR</string>
+    <string name="wifi_time_graph_title">Multi-AP Signal Time-Series</string>
+    <string name="wifi_time_graph_subtitle">Tracks rolling RSSI stability &amp; intermittent interference across scans</string>
+    <string name="wifi_time_graph_empty">Trigger a few Wi-Fi scans or wait for polling to chart AP signal history.</string>
+    <string name="wifi_time_stats_fmt">Min %1$d • Avg %2$d • Max %3$d dBm</string>
+    <string name="wifi_roaming_audit_title">802.11k/v/r Roaming, PMF &amp; DFS Audit</string>
+    <string name="wifi_dfs_warning">DFS Radar</string>
+    <string name="wifi_geiger_on">Geiger Sound ON</string>
+    <string name="wifi_geiger_off">Geiger Sound Finder</string>
+    <string name="wifi_geiger_desc">Pitch &amp; click rate rise as Wi-Fi signal gets stronger — hunt hidden APs hands-free.</string>
+    <string name="wifi_geiger_track_ap">Track AP with Geiger sound</string>
+    <string name="wifi_heatmap_title">Interactive Floor Plan Wi-Fi Heatmap</string>
+    <string name="wifi_heatmap_subtitle">Tap anywhere on the floor plan while walking to drop live RSSI pins &amp; interpolate coverage.</string>
+    <string name="wifi_heatmap_load_plan">Load Floor Plan</string>
+    <string name="wifi_heatmap_clear_plan">Grid</string>
+    <string name="wifi_heatmap_undo">Undo</string>
+    <string name="wifi_heatmap_export_png">Export PNG</string>
+    <string name="wifi_heatmap_share_title">Share Wi-Fi Heatmap PNG</string>
+    <string name="wifi_heatmap_opacity">Heatmap Opacity: %1$d%%</string>
+    <plurals name="wifi_heatmap_points_fmt">
+        <item quantity="one">%1$d survey pin • Tap map to measure</item>
+        <item quantity="other">%1$d survey pins • Tap map to measure</item>
+    </plurals>
+    <string name="wifi_qr_title">Wi-Fi QR Code Generator</string>
+    <string name="wifi_qr_subtitle" formatted="false">Instant scannable Android/iOS Wi-Fi QR (100% offline, never leaves device).</string>
+    <string name="wifi_qr_ssid_hint">Network SSID</string>
+    <string name="wifi_qr_pass_hint">Wi-Fi Password</string>
+    <string name="wifi_qr_hidden">Hidden Network</string>
+    <string name="wifi_qr_use_connected">Use Connected SSID</string>
+    <string name="wifi_qr_enter_ssid">Enter an SSID above to render a scannable QR code.</string>
+
+    <!-- Cell & Map Pro: Sector Cone, Heatmap Dots, Dark Map, CA, Alignment & RF Calc -->
+    <string name="cell_tab_align">Align &amp; RF</string>
+    <string name="cell_map_sector_cone">Sector Cone</string>
+    <string name="cell_map_rsrp_dots">RSRP Dots</string>
+    <string name="cell_map_oled_dark">Dark Map</string>
+    <string name="cell_ca_title">3GPP Carrier Aggregation &amp; Peak PHY</string>
+    <string name="cell_ca_subtitle">Estimated downlink peak from band, bandwidth, CQI/SINR &amp; neighbor carriers</string>
+    <string name="cell_ca_est_peak">Est. Peak DL</string>
+    <string name="cell_ca_modulation">Modulation</string>
+    <string name="cell_ca_secondary">Candidate CA Bands: %1$s</string>
+    <string name="cell_align_title">5G / LTE Directional Antenna Alignment</string>
+    <string name="cell_align_subtitle">Peak-hold RSRP/SINR + live magnetic compass + hands-free Geiger audio</string>
+    <string name="cell_align_live_heading">Heading</string>
+    <string name="cell_align_peak_rsrp">Peak RSRP</string>
+    <string name="cell_align_peak_sinr">Peak SINR</string>
+    <string name="cell_align_peak_heading">Best Azimuth</string>
+    <string name="cell_align_reset_peak">Reset Peak</string>
+    <string name="cell_align_turn_right">Turn %1$d° Right →</string>
+    <string name="cell_align_turn_left">← Turn %1$d° Left</string>
+    <string name="cell_align_locked">Aligned with Tower (±5°)</string>
+    <string name="cell_rf_calc_title">Offline RF Engineering Calculator</string>
+    <string name="cell_rf_calc_subtitle">3GPP eNB/gNB ↔ Cell ID, EARFCN/NR-ARFCN decoder, FSPL &amp; 1st Fresnel Zone</string>
+    <string name="cell_rf_calc_arfcn_hint">EARFCN / NR-ARFCN (e.g. 1850 or 640000)</string>
+    <string name="cell_rf_calc_eci_hint">LTE ECI or 5G NCI (e.g. 3160323)</string>
+    <string name="cell_rf_calc_dist_hint">Link Distance (km)</string>
+    <string name="cell_rf_calc_freq_hint">Frequency (MHz)</string>
+    <string name="cell_rf_calc_fspl">FSPL</string>
+    <string name="cell_rf_calc_fresnel">1st Fresnel</string>
+    <string name="cell_rf_calc_rx">Est. Rx</string>
+
+    <!-- Tools Pro Tabs: Watcher, Speed & Bloat, Trace & MTU, Security, RDAP -->
+    <string name="tools_tab_watcher">Watcher</string>
+    <string name="tools_tab_speed">Speed &amp; Bloat</string>
+    <string name="tools_tab_trace">Trace &amp; MTU</string>
+    <string name="tools_tab_security">Security</string>
+    <string name="tools_lan_intruder_badge">NEW</string>
+    <string name="tools_lan_trusted_badge">Trusted</string>
+    <string name="tools_lan_trust">Trust</string>
+    <string name="tools_lan_untrust">Untrust</string>
+    <string name="tools_lan_rename">Rename</string>
+    <string name="tools_lan_rename_title">Device Nickname</string>
+    <string name="tools_lan_rename_hint">Custom alias (e.g. Living Room TV)</string>
+    <string name="tools_watcher_title">Continuous Host Uptime Watcher</string>
+    <string name="tools_watcher_subtitle" formatted="false">Monitors routers, servers &amp; IoT ports with live uptime % and downtime event logs.</string>
+    <string name="tools_watcher_label_hint">Label (e.g. Home Assistant)</string>
+    <string name="tools_watcher_host_hint">Host / IP (e.g. 192.168.1.10)</string>
+    <string name="tools_watcher_port_hint">TCP Port (0 = Ping)</string>
+    <string name="tools_watcher_add">Add Target</string>
+    <string name="tools_watcher_check_now">Check All Now</string>
+    <string name="tools_watcher_auto_start">Auto Watch (15s)</string>
+    <string name="tools_watcher_auto_stop">Stop Watcher</string>
+    <string name="tools_watcher_up">UP</string>
+    <string name="tools_watcher_down">DOWN</string>
+    <string name="tools_watcher_pending">PENDING</string>
+    <string name="tools_watcher_uptime_fmt">Uptime %1$d%% (%2$d/%3$d)</string>
+
+    <string name="tools_bloat_title">Bufferbloat (A+–F) &amp; WAN Speed Test</string>
+    <string name="tools_bloat_subtitle">Measures idle vs loaded download/upload latency (on-demand only).</string>
+    <string name="tools_bloat_start">Run Speed &amp; Bufferbloat Test</string>
+    <string name="tools_bloat_idle">Idle RTT</string>
+    <string name="tools_bloat_dl_delta">DL Bloat</string>
+    <string name="tools_bloat_ul_delta">UL Bloat</string>
+    <string name="tools_bloat_phase_idle">Ready</string>
+    <string name="tools_bloat_phase_ping">Measuring unloaded baseline RTT…</string>
+    <string name="tools_bloat_phase_dl">Testing multi-stream download + loaded latency…</string>
+    <string name="tools_bloat_phase_ul">Testing multi-stream upload + loaded latency…</string>
+    <string name="tools_bloat_phase_done">Completed</string>
+    <string name="tools_bloat_phase_fail">Failed</string>
+
+    <string name="tools_iperf_title">Local LAN Speed Benchmark (Mini-iPerf)</string>
+    <string name="tools_iperf_subtitle">Measures pure local Wi-Fi ↔ LAN throughput between two WiCellLog devices or `nc -l -p 5201`.</string>
+    <string name="tools_iperf_host_hint">LAN Server IP</string>
+    <string name="tools_iperf_port_hint">Port</string>
+    <string name="tools_iperf_run_client">Run Client (5s)</string>
+    <string name="tools_iperf_run_server">Start Server (20s)</string>
+    <string name="tools_iperf_avg">Avg Speed</string>
+    <string name="tools_iperf_peak">Peak Speed</string>
+    <string name="tools_iperf_transferred">Transferred</string>
+
+    <string name="tools_trace_title">Visual Hop-by-Hop Traceroute</string>
+    <string name="tools_trace_subtitle">Non-root TTL path explorer detecting private hops &amp; CGNAT.</string>
+    <string name="tools_trace_start">Trace Route</string>
+    <string name="tools_trace_cgnat_tag">CGNAT</string>
+    <string name="tools_trace_lan_tag">Private</string>
+    <string name="tools_mtu_title">Path MTU Discovery (PMTUD)</string>
+    <string name="tools_mtu_subtitle">Binary-searches max non-fragmenting IPv4 packet size (Ethernet 1500 / PPPoE 1492 / WireGuard 1420).</string>
+    <string name="tools_mtu_start">Discover Path MTU</string>
+    <plurals name="tools_mtu_result_fmt">
+        <item quantity="one">Optimal Path MTU: %1$d bytes (%2$d probe)</item>
+        <item quantity="other">Optimal Path MTU: %1$d bytes (%2$d probes)</item>
+    </plurals>
+
+    <string name="tools_tls_title">SSL / TLS Certificate &amp; HTTP Header Inspector</string>
+    <string name="tools_tls_subtitle">Inspects TLS 1.3/1.2 cipher, X.509 expiry, SANs, SHA-256 &amp; HSTS/CSP/XFO headers.</string>
+    <string name="tools_tls_host_hint">HTTPS Domain (e.g. cloudflare.com)</string>
+    <string name="tools_tls_inspect">Inspect TLS &amp; Headers</string>
+    <plurals name="tools_tls_expiry_fmt">
+        <item quantity="one">Expires in %1$d day</item>
+        <item quantity="other">Expires in %1$d days</item>
+    </plurals>
+    <string name="tools_tls_expired">EXPIRED</string>
+
+    <string name="tools_nat_title">CGNAT, Double-NAT, IPv6 &amp; Captive Portal Audit</string>
+    <string name="tools_nat_subtitle">Checks carrier-grade NAT (100.64.0.0/10), multi-NAT hops, IPv6 reachability &amp; Private DNS.</string>
+    <string name="tools_nat_run">Run WAN &amp; NAT Audit</string>
+    <string name="nat_verdict_direct">Direct Public IP (No NAT)</string>
+    <string name="nat_verdict_single">Clean Single NAT</string>
+    <string name="nat_verdict_cgnat">CGNAT Detected (100.64.0.0/10)</string>
+    <string name="nat_verdict_double">Double-NAT Detected</string>
+    <string name="nat_verdict_captive">Captive Portal Sign-In Required</string>
+    <string name="nat_verdict_offline">Offline / No Active Route</string>
+
+    <string name="tools_router_title">Router Vulnerability &amp; UPnP Auditor</string>
+    <string name="tools_router_subtitle">Scans local gateway for Telnet, FTP, SMB, TR-069, UPnP, SNMP &amp; weak Wi-Fi/WPS.</string>
+    <string name="tools_router_run">Audit My Router</string>
+    <string name="tools_router_clean">No critical exposed gateway ports or weak Wi-Fi findings detected.</string>
+    <string name="router_find_telnet">Telnet (23) exposed — unencrypted admin login</string>
+    <string name="router_find_ftp">FTP (21) exposed on gateway</string>
+    <string name="router_find_http">Unencrypted HTTP (80) admin without HTTPS</string>
+    <string name="router_find_smb">SMB (445) file sharing exposed on gateway</string>
+    <string name="router_find_upnp">UPnP service exposed — review auto port forwarding</string>
+    <string name="router_find_snmp">SNMP (161) exposed on gateway</string>
+    <string name="router_find_tr069">ISP TR-069 CWMP (7547) port open</string>
+    <string name="router_find_winbox">MikroTik WinBox (8291) open on LAN</string>
+    <string name="router_find_weak_wifi">Weak Wi-Fi security (Open / WEP / Legacy WPA)</string>
+    <string name="router_find_wps">WPS enabled on gateway AP — disable to prevent PIN brute-force</string>
+
+    <string name="tools_rdap_title">WHOIS / RDAP Domain &amp; IP Inspector</string>
+    <string name="tools_rdap_subtitle">Keyless RDAP lookup for registrar, ASN/network owner, CIDR block, dates &amp; nameservers.</string>
+    <string name="tools_rdap_hint">Domain or IP (e.g. cloudflare.com or 1.1.1.1)</string>
+    <string name="tools_rdap_lookup">Lookup RDAP / WHOIS</string>
+
+    <!-- Logs Pro Exports -->
+    <string name="logs_export_wigle">WiGLE CSV</string>
+    <string name="logs_export_report">Report (.md)</string>
+
+    <!-- Pro Events & Banners -->
+    <string name="event_lan_intruder_title">New LAN Device → %1$s</string>
+    <string name="event_host_down_title">Host DOWN → %1$s</string>
+    <string name="event_host_up_title">Host Recovered → %1$s</string>
+    <plurals name="banner_lan_intruders_found">
+        <item quantity="one">Alert: %1$d new unknown LAN device detected!</item>
+        <item quantity="other">Alert: %1$d new unknown LAN devices detected!</item>
+    </plurals>
 </resources>

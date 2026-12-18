@@ -1,6 +1,6 @@
-# WiCellLog — Market Trends, User Pain Points, 24 Integrated Features & Cell Tower Geolocation Architecture
+# WiCellLog v2.0 — Market Research, Paid Competitor Benchmark, All 44 Integrated Features & Cell Tower Geolocation Architecture
 
-This document records the research and architectural blueprint behind **WiCellLog** (Android Wi-Fi 6E/7, LAN Diagnostic Toolkit & 5G/LTE Cellular Tower Analyzer).
+This document records the market research, Reddit/forum pain-point analysis, and architectural blueprint behind **WiCellLog v2.0** (Android Wi-Fi 6E/7 Site-Survey & Spectrum Analyzer, Pro LAN/Security Toolkit, and 5G/LTE Cellular Tower & Antenna Alignment Suite).
 
 ---
 
@@ -35,7 +35,7 @@ Analysis of recurring user reviews and community feedback across **NetMonster**,
 
 ---
 
-## 3. All 24 Integrated Features
+## 3. All 44 Integrated Features (v1.0 Base 24 + v2.0 Pro Boost 20)
 
 ### Wi-Fi Analyzer & Spectrum (1–7)
 1. **Live Connected Wi-Fi Telemetry Card** — SSID, BSSID, RSSI (dBm), Tx/Rx link speeds, Wi-Fi 4/5/6/6E/7 standard, band, channel, width (`20–320 MHz`), IPv4/IPv6, gateway, subnet mask, DNS, OUI vendor, `0–100` score & `A+`–`D` grade (`WifiAnalyzerEngine`, `LiveDashboardScreen`).
@@ -68,6 +68,40 @@ Analysis of recurring user reviews and community feedback across **NetMonster**,
 22. **Floating RF HUD Overlay & Quick Settings Tile** — Translucent always-on-top live RF overlay (draggable or click-through) + Android QS Tile to toggle logging from anywhere (`FloatingRfHudOverlay`, `WiCellTileService`).
 23. **Multi-Format Exports: CSV, JSON, GeoJSON & Google Earth KML** — Exports logged RF telemetry and mapped towers with color-coded RSRP pins and track polylines via `FileProvider` (`RfDataExporter`, `LogsScreen`).
 24. **Bilingual UI (English + Latvian), OLED Pure Black Theme & 3-Step Onboarding** — Full English and Latvian localization (`AppLocaleManager`), System/Dark/OLED Pure Black/Light themes, and privacy-first onboarding (`SettingsScreen`, `OnboardingSheet`).
+
+---
+
+## 3B. v2.0 Pro Boost — 20 Additional Paid-Tier & Reddit/Forum-Requested Features (#25–#44)
+
+Deep research across **NetSpot Pro**, **Fing Premium**, **PingTools Pro**, **Network Cell Info Pro**, **nPerf Premium**, **WiGLE**, **Waveform Bufferbloat**, and power-user threads on **r/HomeNetworking**, **r/homelab**, **r/cellmapper**, **r/tmobileisp**, and **r/Android** identified 20 high-value features that competitors paywall or leave fragmented across separate apps/Termux scripts:
+
+### Wi-Fi Pro Site Survey, Roaming & Acoustic RF Tools (25–29)
+25. **Interactive Floor Plan Wi-Fi Heatmap & PNG Exporter** *(NetSpot Pro / WiFi Heatmap Pro paid tier)* — Import any blueprint/photo (or use built-in survey grid), tap while walking to drop live RSSI pins, render real-time **Inverse-Distance-Weighted (IDW)** thermal coverage maps with adjustable opacity, undo/clear, and 1-tap PNG image export (`WifiHeatmapInterpolator`, `FloorPlanHeatmapCanvas`, `WifiProTabs`).
+26. **Geiger-Counter Acoustic RF Signal Finder** *(r/tmobileisp & Signal Finder paid apps)* — Real-time synthesized `AudioTrack` Hann-windowed sine clicks whose pitch (`380–1380 Hz`) and cadence (`1–8 Hz`) rise with signal strength for hands-free Wi-Fi AP hunting (any BSSID) and outdoor 5G/LTE antenna aiming (`RfGeigerMath`, `RfGeigerAudioEngine`).
+27. **802.11k / 802.11v / 802.11r Fast-Roaming, PMF (802.11w), Wi-Fi 7 MLO & 5 GHz DFS Radar Auditor** *(r/HomeNetworking mesh roaming diagnostics)* — Parses raw 802.11 Beacon Information Elements (`MDIE 54`, `RM 70`, `ExtCaps 127 bit 19`, `RSN 48`), flags Wi-Fi 7 MLO affiliated links, and labels 5 GHz DFS radar-sharing channels (`52–64`, `100–144`) (`WifiIeDecoder`, `WifiAnalyzerEngine`).
+28. **Multi-AP Wi-Fi Signal Time-Series History Chart** *(WiFi Analyzer Pro / Analiti Pro)* — Plots rolling RSSI time-series curves across up to 8 strongest APs with per-AP Min / Avg / Max stability metrics (`WifiMultiApTimeChart`, `WifiTimeGraphTab`).
+29. **100% Offline Wi-Fi QR Code Generator** *(Pure-Kotlin ISO/IEC 18004 V1–V10 Level M + GF(256) Reed-Solomon)* — Generates scannable Android/iOS `WIFI:T:...;S:...;P:...;;` QR codes with proper field escaping directly on Canvas without third-party barcode libraries or cloud access (`QrCodeEncoder`, `QrCodeCanvas`).
+
+### Paid Network Security, Monitoring & Homelab Toolkit (30–38)
+30. **LAN Intruder Detector & Trusted Device Watchlist** *(Fing Premium #1 paid feature)* — Room SQLite (`known_lan_devices`) tracks seen LAN devices across scans, flags unknown **NEW** devices with Intruder Alerts (`LAN_INTRUDER` event), and supports 1-tap **Trust/Untrust** & **Custom Device Nicknames** (`WiCellRepository.reconcileLanScanWithWatchlist`, `KnownLanDeviceEntity`).
+31. **Continuous Host / Server Uptime Watcher** *(PingTools Pro Watcher)* — Room-persisted (`watched_hosts`) watchlist for routers, Home Assistant, NAS, or VPN endpoints with ICMP/TCP port health checks, auto-polling loop, live **Uptime %**, RTT, UP/DOWN badges, and downtime/recovery event logging (`HostWatcherTab`, `WatchedHostEntity`).
+32. **Bufferbloat Grade (`A+`–`F`) & Multi-Stream WAN Speed Test** *(Waveform Bufferbloat + nPerf Premium + r/tmobileisp #1 request)* — 3-phase on-demand test measuring Unloaded Baseline RTT, multi-stream Download Mbps + Concurrent Loaded Latency (`+Δ ms`), and multi-stream Upload Mbps + Concurrent Loaded Latency (`+Δ ms`) graded on the Waveform `A+`–`F` scale (`ProNetworkDiagnosticsEngine.runBufferbloatSpeedTest`, `ProDiagnosticsParser.gradeBufferbloat`).
+33. **Visual Hop-by-Hop Traceroute (Non-Root ICMP TTL Explorer)** *(PingTools Pro / Network Analyzer Pro)* — Non-root `/system/bin/ping -c 1 -t <ttl>` path discovery with IPv4/IPv6 hop parser, reverse DNS PTR, RFC 1918 / RFC 6598 CGNAT tagging, and per-hop visual latency bars (`ProNetworkDiagnosticsEngine.runTraceroute`, `TraceAndMtuTab`).
+34. **SSL / TLS Certificate, Cipher Suite & HTTP Security Header Inspector** *(r/homelab OpenSSL replacement)* — SNI-enabled `SSLSocket` handshake inspecting TLS `1.3/1.2`, cipher suite, X.509 Subject/Issuer/SANs, SHA-256 fingerprint, days-until-expiry alerts, and `HSTS` / `CSP` / `X-Frame-Options` headers with `0–100` score (`ProNetworkDiagnosticsEngine.inspectTlsAndHttp`).
+35. **CGNAT / Double-NAT / IPv6 Readiness / Private DNS & Captive Portal Auditor** *(r/tmobileisp & r/Starlink troubleshooting)* — Checks `NetworkCapabilities` (validated, captive portal, metered, VPN), Android Private DNS (`DoT`), live IPv6 reachability, RFC 6598 CGNAT (`100.64.0.0/10`), and multi-hop Double-NAT (`ProNetworkDiagnosticsEngine.runNatConnectivityAudit`).
+36. **Path MTU Discovery (PMTUD) & Fragmentation Binary Search** *(WireGuard / PPPoE / VPN troubleshooting)* — Non-root binary search (`-M do -s <payload>`) pinpointing exact max non-fragmenting IPv4 MTU (`1500` Ethernet / `1492` PPPoE / `1420` WireGuard / `1280` min) with probe step history (`ProNetworkDiagnosticsEngine.discoverPathMtu`).
+37. **Router Vulnerability & UPnP Exposed Port Auditor** *(Fing Premium Security Check)* — Audits local gateway router for exposed Telnet (`23`), FTP (`21`), HTTP-only admin (`80`), SMB (`445`), SNMP (`161`), UPnP (`1900/5000/49152`), ISP TR-069 (`7547`), MikroTik WinBox (`8291`), weak Wi-Fi encryption, and WPS with `0–100` grade (`ProNetworkDiagnosticsEngine.auditRouterSecurity`).
+38. **Local LAN TCP Throughput Benchmark (Mini-iPerf Client & Server)** *(PingTools Pro / WiFiman / Analiti Pro)* — Isolates pure local Wi-Fi ↔ LAN bandwidth using 1–4 parallel TCP streams (Client & Server modes on port `5201`, also compatible with `nc -l -p 5201 > /dev/null`) (`ProNetworkDiagnosticsEngine.runLanThroughputClient`, `runLanThroughputServer`).
+
+### 5G / LTE RF Engineering & Antenna Alignment Suite (39–42)
+39. **5G / LTE Directional Antenna Alignment Studio** *(r/tmobileisp & Waveform FWA #1 request)* — Live fused magnetic compass (`DeviceCompassProvider`), tower target vector + Left/Right turn guidance, automatic **Peak-Hold RSRP / SINR & Best Azimuth**, and integrated Geiger audio (`CellAlignAndRfTab`, `AntennaAlignmentCompass`).
+40. **3GPP Carrier Aggregation Peak PHY Estimator & Real-World Activity Readiness** *(nPerf Premium / NetMonster)* — Computes theoretical DL peak Mbps from band, bandwidth, `2×2`/`4×4` MIMO, CQI/SINR modulation (`QPSK`–`256QAM`), and candidate neighbor CA bands, plus Live Dashboard readiness badges for **4K Streaming**, **Online Gaming**, **Video Calls**, and **VoIP** (`RfEngineeringCalculator`).
+41. **Cell Tower Sector Cone Beam, RSRP Coverage Dots & OLED Dark Map Layers** *(CellMapper / Network Cell Info Pro paid map layers)* — Toggleable 60° directional **Sector Cone** polygon overlay (`CellTowerTriangulator.buildSectorConePolygon`), color-coded **RSRP Footprint Dots**, and glare-free **OLED Dark Map** tile filter on OpenStreetMap (`CellMapScreen`).
+42. **Offline RF Engineering Calculator Suite** *(Telecom / WISP daily toolkit)* — Bidirectional 3GPP **LTE ECI ↔ eNB+Sector** & **5G NR NCI ↔ gNB+Local Cell**, **EARFCN / NR-ARFCN ↔ MHz**, and **Free-Space Path Loss (FSPL) & 1st Fresnel Zone Radius** calculator (`RfEngineeringCalculator`, `CellAlignAndRfTab`).
+
+### Ecosystem Surfaces, Wardriving & Pro Reporting (43–44)
+43. **Live OLED Home Screen RF Telemetry Widget** *(Network Cell Info Pro / Reddit #1 Android widget request)* — Native `AppWidgetProvider` displaying live 5G/LTE Generation, Band, RSRP/SINR & Wi-Fi SSID/Band/Ch/RSSI with 1-tap refresh (`WiCellHomeWidgetProvider`).
+44. **WiGLE v1.4 Wardriving CSV Exporter, Keyless RDAP/WHOIS Inspector & Shareable Diagnostic Report** *(WiGLE + PingTools Pro + NetSpot reporting)* — Exports Wi-Fi & Cellular observations in standard `WigleWifi-1.4` CSV, runs keyless RDAP domain/IP lookups (`https://rdap.org/`), and generates a 1-tap Markdown support report ready for Reddit or ISP tickets (`RfDataExporter.exportWigleCsv`, `ProNetworkDiagnosticsEngine.lookupRdap`, `ProDiagnosticsParser.buildDiagnosticReportMarkdown`).
 
 ---
 

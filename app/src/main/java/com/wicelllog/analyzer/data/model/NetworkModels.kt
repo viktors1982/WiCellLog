@@ -110,7 +110,14 @@ data class WifiScanAp(
     val isHidden: Boolean,
     val vendor: String,
     val isConnected: Boolean = false,
-    val timestampMs: Long = System.currentTimeMillis()
+    val timestampMs: Long = System.currentTimeMillis(),
+    val supports80211k: Boolean = false,
+    val supports80211v: Boolean = false,
+    val supports80211r: Boolean = false,
+    val supportsPmf: Boolean = false,
+    val isDfsChannel: Boolean = false,
+    val isWifi7Mlo: Boolean = false,
+    val mloLinkCount: Int = 0
 )
 
 data class ChannelScore(
@@ -262,7 +269,10 @@ data class LanHost(
     val rttMs: Long = 0L,
     val openPorts: List<Int> = emptyList(),
     val discoveryMethod: String = "ICMP/TCP",
-    val lastSeenMs: Long = System.currentTimeMillis()
+    val lastSeenMs: Long = System.currentTimeMillis(),
+    val isNewIntruder: Boolean = false,
+    val isTrusted: Boolean = false,
+    val customName: String = ""
 )
 
 enum class PortScanPreset(val label: String, val ports: List<Int>) {

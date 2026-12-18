@@ -7,9 +7,12 @@ import com.wicelllog.analyzer.data.repository.WiCellRepository
 import com.wicelllog.analyzer.monitor.RetentionWorker
 import com.wicelllog.analyzer.network.CellTowerLookupService
 import com.wicelllog.analyzer.network.CellularAnalyzerEngine
+import com.wicelllog.analyzer.network.DeviceCompassProvider
 import com.wicelllog.analyzer.network.DeviceLocationProvider
 import com.wicelllog.analyzer.network.LanScannerEngine
 import com.wicelllog.analyzer.network.NetworkDiagnosticsEngine
+import com.wicelllog.analyzer.network.ProNetworkDiagnosticsEngine
+import com.wicelllog.analyzer.network.RfGeigerAudioEngine
 import com.wicelllog.analyzer.network.WifiAnalyzerEngine
 import org.osmdroid.config.Configuration
 import java.io.File
@@ -20,9 +23,12 @@ class AppContainer(app: Application) {
     val wifiEngine: WifiAnalyzerEngine = WifiAnalyzerEngine(app)
     val cellularEngine: CellularAnalyzerEngine = CellularAnalyzerEngine(app)
     val locationProvider: DeviceLocationProvider = DeviceLocationProvider(app)
+    val compassProvider: DeviceCompassProvider = DeviceCompassProvider(app)
     val towerLookupService: CellTowerLookupService = CellTowerLookupService(database.wiCellDao())
     val lanScanner: LanScannerEngine = LanScannerEngine(app)
     val diagnostics: NetworkDiagnosticsEngine = NetworkDiagnosticsEngine()
+    val proDiagnostics: ProNetworkDiagnosticsEngine = ProNetworkDiagnosticsEngine(diagnostics)
+    val geigerAudio: RfGeigerAudioEngine = RfGeigerAudioEngine()
 
     val repository: WiCellRepository = WiCellRepository(
         context = app,
@@ -31,9 +37,12 @@ class AppContainer(app: Application) {
         wifiEngine = wifiEngine,
         cellularEngine = cellularEngine,
         locationProvider = locationProvider,
+        compassProvider = compassProvider,
         towerLookupService = towerLookupService,
         lanScanner = lanScanner,
-        diagnostics = diagnostics
+        diagnostics = diagnostics,
+        proDiagnostics = proDiagnostics,
+        geigerAudio = geigerAudio
     )
 }
 

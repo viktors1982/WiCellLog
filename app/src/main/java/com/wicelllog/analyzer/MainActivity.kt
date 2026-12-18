@@ -68,6 +68,8 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         val container = (application as WiCellLogApp).container
         container.repository.setAppInForeground(false)
+        container.repository.stopGeigerAudio()
+        container.compassProvider.stop()
         // Keep GPS updates & telephony display listeners active only if foreground Drive-Test / HUD service is running
         if (!container.repository.isMonitorServiceRunning.value) {
             container.locationProvider.stopUpdates()

@@ -1,10 +1,12 @@
 package com.wicelllog.analyzer.network
 
 import com.wicelllog.analyzer.data.local.CellTowerEntity
+import com.wicelllog.analyzer.data.local.KnownLanDeviceEntity
 import com.wicelllog.analyzer.data.local.LogSessionEntity
 import com.wicelllog.analyzer.data.local.RfEventEntity
 import com.wicelllog.analyzer.data.local.RfSampleEntity
 import com.wicelllog.analyzer.data.local.TowerObservationEntity
+import com.wicelllog.analyzer.data.local.WatchedHostEntity
 import com.wicelllog.analyzer.data.local.WiCellDao
 import com.wicelllog.analyzer.data.local.WolTargetEntity
 import com.wicelllog.analyzer.data.model.CellGeneration
@@ -81,6 +83,16 @@ class CellTowerLookupServiceTest {
         override suspend fun upsertWolTarget(target: WolTargetEntity) = Unit
         override suspend fun deleteWolTarget(macAddress: String) = Unit
         override fun observeWolTargets(): Flow<List<WolTargetEntity>> = flowOf(emptyList())
+        override suspend fun upsertKnownLanDevice(device: KnownLanDeviceEntity) = Unit
+        override fun observeKnownLanDevices(): Flow<List<KnownLanDeviceEntity>> = flowOf(emptyList())
+        override suspend fun getAllKnownLanDevices(): List<KnownLanDeviceEntity> = emptyList()
+        override suspend fun setLanDeviceTrusted(deviceKey: String, trusted: Boolean) = Unit
+        override suspend fun setLanDeviceCustomName(deviceKey: String, customName: String) = Unit
+        override suspend fun deleteKnownLanDevice(deviceKey: String) = Unit
+        override suspend fun upsertWatchedHost(host: WatchedHostEntity) = Unit
+        override fun observeWatchedHosts(): Flow<List<WatchedHostEntity>> = flowOf(emptyList())
+        override suspend fun getAllWatchedHosts(): List<WatchedHostEntity> = emptyList()
+        override suspend fun deleteWatchedHost(host: String) = Unit
     }
 
     @Test

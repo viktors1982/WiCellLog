@@ -1,0 +1,638 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 2,
+    "identityHash": "ef0f7c4ccb09f24f8fafe58999b4e81e",
+    "entities": [
+      {
+        "tableName": "rf_samples",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `sessionId` INTEGER, `timestampMs` INTEGER NOT NULL, `wifiSsid` TEXT, `wifiBssid` TEXT, `wifiRssiDbm` INTEGER, `wifiFreqMhz` INTEGER, `wifiChannel` INTEGER, `wifiLinkMbps` INTEGER, `cellGeneration` TEXT, `cellOperator` TEXT, `cellMcc` INTEGER, `cellMnc` INTEGER, `cellTac` INTEGER, `cellCi` INTEGER, `cellPci` INTEGER, `cellBand` TEXT, `cellRsrpDbm` INTEGER, `cellRsrqDb` INTEGER, `cellSinrDb` INTEGER, `cellTa` INTEGER, `latitude` REAL, `longitude` REAL, `accuracyMeters` REAL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sessionId",
+            "columnName": "sessionId",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "timestampMs",
+            "columnName": "timestampMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "wifiSsid",
+            "columnName": "wifiSsid",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "wifiBssid",
+            "columnName": "wifiBssid",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "wifiRssiDbm",
+            "columnName": "wifiRssiDbm",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "wifiFreqMhz",
+            "columnName": "wifiFreqMhz",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "wifiChannel",
+            "columnName": "wifiChannel",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "wifiLinkMbps",
+            "columnName": "wifiLinkMbps",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "cellGeneration",
+            "columnName": "cellGeneration",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "cellOperator",
+            "columnName": "cellOperator",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "cellMcc",
+            "columnName": "cellMcc",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "cellMnc",
+            "columnName": "cellMnc",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "cellTac",
+            "columnName": "cellTac",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "cellCi",
+            "columnName": "cellCi",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "cellPci",
+            "columnName": "cellPci",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "cellBand",
+            "columnName": "cellBand",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "cellRsrpDbm",
+            "columnName": "cellRsrpDbm",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "cellRsrqDb",
+            "columnName": "cellRsrqDb",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "cellSinrDb",
+            "columnName": "cellSinrDb",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "cellTa",
+            "columnName": "cellTa",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "latitude",
+            "columnName": "latitude",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "longitude",
+            "columnName": "longitude",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "accuracyMeters",
+            "columnName": "accuracyMeters",
+            "affinity": "REAL"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_rf_samples_timestampMs",
+            "unique": false,
+            "columnNames": [
+              "timestampMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_rf_samples_timestampMs` ON `${TABLE_NAME}` (`timestampMs`)"
+          },
+          {
+            "name": "index_rf_samples_sessionId",
+            "unique": false,
+            "columnNames": [
+              "sessionId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_rf_samples_sessionId` ON `${TABLE_NAME}` (`sessionId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "log_sessions",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `startedAtMs` INTEGER NOT NULL, `endedAtMs` INTEGER, `sampleCount` INTEGER NOT NULL, `minCellRsrpDbm` INTEGER, `avgCellRsrpDbm` INTEGER, `minWifiRssiDbm` INTEGER, `avgWifiRssiDbm` INTEGER)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "startedAtMs",
+            "columnName": "startedAtMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "endedAtMs",
+            "columnName": "endedAtMs",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "sampleCount",
+            "columnName": "sampleCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "minCellRsrpDbm",
+            "columnName": "minCellRsrpDbm",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "avgCellRsrpDbm",
+            "columnName": "avgCellRsrpDbm",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "minWifiRssiDbm",
+            "columnName": "minWifiRssiDbm",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "avgWifiRssiDbm",
+            "columnName": "avgWifiRssiDbm",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        }
+      },
+      {
+        "tableName": "cell_towers",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`towerKey` TEXT NOT NULL, `radio` TEXT NOT NULL, `mcc` INTEGER NOT NULL, `mnc` INTEGER NOT NULL, `lacOrTac` INTEGER NOT NULL, `cellId` INTEGER NOT NULL, `latitude` REAL NOT NULL, `longitude` REAL NOT NULL, `rangeMeters` INTEGER NOT NULL, `source` TEXT NOT NULL, `sampleCount` INTEGER NOT NULL, `updatedAtMs` INTEGER NOT NULL, PRIMARY KEY(`towerKey`))",
+        "fields": [
+          {
+            "fieldPath": "towerKey",
+            "columnName": "towerKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "radio",
+            "columnName": "radio",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mcc",
+            "columnName": "mcc",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "mnc",
+            "columnName": "mnc",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lacOrTac",
+            "columnName": "lacOrTac",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "cellId",
+            "columnName": "cellId",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latitude",
+            "columnName": "latitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "longitude",
+            "columnName": "longitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "rangeMeters",
+            "columnName": "rangeMeters",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "source",
+            "columnName": "source",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sampleCount",
+            "columnName": "sampleCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "updatedAtMs",
+            "columnName": "updatedAtMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "towerKey"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_cell_towers_mcc_mnc_lacOrTac_cellId",
+            "unique": false,
+            "columnNames": [
+              "mcc",
+              "mnc",
+              "lacOrTac",
+              "cellId"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_cell_towers_mcc_mnc_lacOrTac_cellId` ON `${TABLE_NAME}` (`mcc`, `mnc`, `lacOrTac`, `cellId`)"
+          }
+        ]
+      },
+      {
+        "tableName": "tower_observations",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `towerKey` TEXT NOT NULL, `latitude` REAL NOT NULL, `longitude` REAL NOT NULL, `signalDbm` INTEGER NOT NULL, `timingAdvance` INTEGER, `timestampMs` INTEGER NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "towerKey",
+            "columnName": "towerKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "latitude",
+            "columnName": "latitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "longitude",
+            "columnName": "longitude",
+            "affinity": "REAL",
+            "notNull": true
+          },
+          {
+            "fieldPath": "signalDbm",
+            "columnName": "signalDbm",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timingAdvance",
+            "columnName": "timingAdvance",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "timestampMs",
+            "columnName": "timestampMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_tower_observations_towerKey",
+            "unique": false,
+            "columnNames": [
+              "towerKey"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_tower_observations_towerKey` ON `${TABLE_NAME}` (`towerKey`)"
+          }
+        ]
+      },
+      {
+        "tableName": "rf_events",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `timestampMs` INTEGER NOT NULL, `category` TEXT NOT NULL, `title` TEXT NOT NULL, `details` TEXT NOT NULL)",
+        "fields": [
+          {
+            "fieldPath": "id",
+            "columnName": "id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "timestampMs",
+            "columnName": "timestampMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "category",
+            "columnName": "category",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "title",
+            "columnName": "title",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "details",
+            "columnName": "details",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": true,
+          "columnNames": [
+            "id"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_rf_events_timestampMs",
+            "unique": false,
+            "columnNames": [
+              "timestampMs"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_rf_events_timestampMs` ON `${TABLE_NAME}` (`timestampMs`)"
+          }
+        ]
+      },
+      {
+        "tableName": "wol_targets",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`macAddress` TEXT NOT NULL, `name` TEXT NOT NULL, `broadcastIp` TEXT NOT NULL, `port` INTEGER NOT NULL, `lastSentMs` INTEGER NOT NULL, PRIMARY KEY(`macAddress`))",
+        "fields": [
+          {
+            "fieldPath": "macAddress",
+            "columnName": "macAddress",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "name",
+            "columnName": "name",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "broadcastIp",
+            "columnName": "broadcastIp",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "port",
+            "columnName": "port",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastSentMs",
+            "columnName": "lastSentMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "macAddress"
+          ]
+        }
+      },
+      {
+        "tableName": "known_lan_devices",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`deviceKey` TEXT NOT NULL, `ipAddress` TEXT NOT NULL, `macAddress` TEXT NOT NULL, `hostname` TEXT NOT NULL, `vendor` TEXT NOT NULL, `deviceType` TEXT NOT NULL, `customName` TEXT NOT NULL, `isTrusted` INTEGER NOT NULL, `firstSeenMs` INTEGER NOT NULL, `lastSeenMs` INTEGER NOT NULL, `seenCount` INTEGER NOT NULL, PRIMARY KEY(`deviceKey`))",
+        "fields": [
+          {
+            "fieldPath": "deviceKey",
+            "columnName": "deviceKey",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "ipAddress",
+            "columnName": "ipAddress",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "macAddress",
+            "columnName": "macAddress",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "hostname",
+            "columnName": "hostname",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "vendor",
+            "columnName": "vendor",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "deviceType",
+            "columnName": "deviceType",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "customName",
+            "columnName": "customName",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "isTrusted",
+            "columnName": "isTrusted",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "firstSeenMs",
+            "columnName": "firstSeenMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastSeenMs",
+            "columnName": "lastSeenMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "seenCount",
+            "columnName": "seenCount",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "deviceKey"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_known_lan_devices_ipAddress",
+            "unique": false,
+            "columnNames": [
+              "ipAddress"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_known_lan_devices_ipAddress` ON `${TABLE_NAME}` (`ipAddress`)"
+          }
+        ]
+      },
+      {
+        "tableName": "watched_hosts",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`host` TEXT NOT NULL, `label` TEXT NOT NULL, `port` INTEGER NOT NULL, `lastUp` INTEGER, `lastRttMs` REAL, `lastCheckedMs` INTEGER NOT NULL, `totalChecks` INTEGER NOT NULL, `upChecks` INTEGER NOT NULL, `consecutiveFailures` INTEGER NOT NULL, PRIMARY KEY(`host`))",
+        "fields": [
+          {
+            "fieldPath": "host",
+            "columnName": "host",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "label",
+            "columnName": "label",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "port",
+            "columnName": "port",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "lastUp",
+            "columnName": "lastUp",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "lastRttMs",
+            "columnName": "lastRttMs",
+            "affinity": "REAL"
+          },
+          {
+            "fieldPath": "lastCheckedMs",
+            "columnName": "lastCheckedMs",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "totalChecks",
+            "columnName": "totalChecks",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "upChecks",
+            "columnName": "upChecks",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "consecutiveFailures",
+            "columnName": "consecutiveFailures",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "host"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ef0f7c4ccb09f24f8fafe58999b4e81e')"
+    ]
+  }
+}

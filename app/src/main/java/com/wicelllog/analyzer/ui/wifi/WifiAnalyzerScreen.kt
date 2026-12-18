@@ -19,8 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AddLocationAlt
-import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.Radar
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Warning
@@ -33,8 +32,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -54,7 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wicelllog.analyzer.R
 import com.wicelllog.analyzer.data.model.WifiBand
 import com.wicelllog.analyzer.data.model.WifiSecurityLevel
-import com.wicelllog.analyzer.domain.RfFrequencyDecoder
+import com.wicelllog.analyzer.domain.WifiIeDecoder
 import com.wicelllog.analyzer.domain.WifiSpectrumAnalyzer
 import com.wicelllog.analyzer.ui.MainViewModel
 import com.wicelllog.analyzer.ui.localizedRogueReason
@@ -73,24 +72,25 @@ import com.wicelllog.analyzer.ui.theme.WifiCyan
 @Composable
 fun WifiAnalyzerScreen(viewModel: MainViewModel) {
     val aps by viewModel.wifiScanAps.collectAsStateWithLifecycle()
-    val wifi by viewModel.wifiConnection.collectAsStateWithLifecycle()
     val remainingScans by viewModel.remainingWifiScans.collectAsStateWithLifecycle()
-    val walkPoints by viewModel.walkPoints.collectAsStateWithLifecycle()
+    val isGeigerActive by viewModel.isGeigerActive.collectAsStateWithLifecycle()
+    val geigerTargetBssid by viewModel.geigerTargetBssid.collectAsStateWithLifecycle()
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var selectedBand by remember { mutableStateOf(WifiBand.BAND_2_4_GHZ) }
     var searchQuery by remember { mutableStateOf("") }
-    var walkLabel by remember { mutableStateOf("") }
 
     val subTabs = listOf(
         stringResource(R.string.wifi_tab_spectrum),
         stringResource(R.string.wifi_tab_networks),
+        stringResource(R.string.wifi_tab_time_graph),
         stringResource(R.string.wifi_tab_security),
-        stringResource(R.string.wifi_tab_walk)
+        stringResource(R.string.wifi_tab_heatmap),
+        stringResource(R.string.wifi_tab_qr)
     )
 
     Column(modifier = Modifier.fillMaxSize()) {
-        TabRow(selectedTabIndex = selectedTab) {
+        ScrollableTabRow(selectedTabIndex = selectedTab, edgePadding = 8.dp) {
             subTabs.forEachIndexed { idx, title ->
                 Tab(
                     selected = selectedTab == idx,
@@ -203,8 +203,13 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
+                                    val dfsTag = if (WifiIeDecoder.is5GhzDfsChannel(ch.band, ch.channel)) {
+                                        " • ${stringResource(R.string.wifi_dfs_warning)}"
+                                    } else {
+                                        ""
+                                    }
                                     Text(
-                                        text = stringResource(R.string.wifi_channel_freq, ch.channel, ch.frequencyMhz) + if (ch.recommended) " ★" else "",
+                                        text = stringResource(R.string.wifi_channel_freq, ch.channel, ch.frequencyMhz) + dfsTag + if (ch.recommended) " ★" else "",
                                         style = MaterialTheme.typography.titleSmall,
                                         color = if (ch.recommended) SignalExcellent else MaterialTheme.colorScheme.onSurface
                                     )
@@ -319,12 +324,26 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
                                     }
-                                    Text(
-                                        text = "${ap.rssiDbm} dBm",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        fontWeight = FontWeight.Bold,
-                                        color = sigColor
-                                    )
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        val isTrackingThis = isGeigerActive && geigerTargetBssid.equals(ap.bssid, ignoreCase = true)
+                                        IconButton(
+                                            onClick = { viewModel.toggleGeigerAudio(isCellMode = false, targetWifiBssid = ap.bssid) },
+                                            modifier = Modifier.size(32.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.VolumeUp,
+                                                contentDescription = stringResource(R.string.wifi_geiger_track_ap),
+                                                tint = if (isTrackingThis) SignalExcellent else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier.size(18.dp)
+                                            )
+                                        }
+                                        Text(
+                                            text = "${ap.rssiDbm} dBm",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold,
+                                            color = sigColor
+                                        )
+                                    }
                                 }
                                 Spacer(Modifier.height(6.dp))
                                 FlowRow(
@@ -336,6 +355,12 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                                     TagChip(ap.standard.label)
                                     TagChip(localizedWifiSecurity(ap.security))
                                     if (ap.hasWps) TagChip("WPS")
+                                    if (ap.supports80211k) TagChip("802.11k")
+                                    if (ap.supports80211v) TagChip("802.11v")
+                                    if (ap.supports80211r) TagChip("802.11r")
+                                    if (ap.supportsPmf) TagChip("PMF")
+                                    if (ap.isDfsChannel) TagChip("DFS")
+                                    if (ap.isWifi7Mlo) TagChip(if (ap.mloLinkCount > 0) "MLO ${ap.mloLinkCount}L" else "MLO")
                                 }
                             }
                         }
@@ -344,13 +369,42 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
             }
 
             2 -> {
-                // SECURITY & ROGUE / EVIL-TWIN AP AUDITOR
+                WifiTimeGraphTab(viewModel = viewModel)
+            }
+
+            3 -> {
+                // SECURITY, 802.11k/v/r/PMF/DFS & ROGUE / EVIL-TWIN AP AUDITOR
                 val audit = remember(aps) { WifiSpectrumAnalyzer.auditSecurity(aps) }
+                val count11k = remember(aps) { aps.count { it.supports80211k } }
+                val count11v = remember(aps) { aps.count { it.supports80211v } }
+                val count11r = remember(aps) { aps.count { it.supports80211r } }
+                val countPmf = remember(aps) { aps.count { it.supportsPmf } }
+                val countDfs = remember(aps) { aps.count { it.isDfsChannel } }
+                val countMlo = remember(aps) { aps.count { it.isWifi7Mlo } }
+
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(14.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    item {
+                        SectionCard(
+                            title = stringResource(R.string.wifi_roaming_audit_title)
+                        ) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                MetricPill("802.11k", "$count11k", WifiCyan, Modifier.weight(1f))
+                                MetricPill("802.11v", "$count11v", WifiCyan, Modifier.weight(1f))
+                                MetricPill("802.11r", "$count11r", SignalExcellent, Modifier.weight(1f))
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                MetricPill("PMF (11w)", "$countPmf", SignalExcellent, Modifier.weight(1f))
+                                MetricPill("5G DFS", "$countDfs", SignalFair, Modifier.weight(1f))
+                                MetricPill("Wi-Fi 7 MLO", "$countMlo", WifiCyan, Modifier.weight(1f))
+                            }
+                        }
+                    }
+
                     item {
                         SectionCard(
                             title = stringResource(R.string.wifi_security_summary),
@@ -434,96 +488,12 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                 }
             }
 
-            3 -> {
-                // WALK TEST / DEAD-ZONE ROOM MAPPER
-                val score = RfFrequencyDecoder.wifiQualityScore(wifi.rssiDbm)
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(14.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    item {
-                        SectionCard(
-                            title = stringResource(R.string.wifi_walk_meter_title),
-                            subtitle = if (wifi.isConnected) "${wifi.ssid} • ${stringResource(R.string.wifi_channel_short, wifi.channel)} (${wifi.band.label})" else stringResource(R.string.not_connected)
-                        ) {
-                            Text(
-                                text = if (wifi.isConnected) "${wifi.rssiDbm} dBm ($score%)" else "— dBm",
-                                style = MaterialTheme.typography.displaySmall,
-                                color = signalColorForDbm(wifi.rssiDbm)
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            LinearProgressIndicator(
-                                progress = { score / 100f },
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(10.dp)
-                                    .clip(RoundedCornerShape(5.dp)),
-                                color = signalColorForDbm(wifi.rssiDbm)
-                            )
-                            Spacer(Modifier.height(12.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                OutlinedTextField(
-                                    value = walkLabel,
-                                    onValueChange = { walkLabel = it },
-                                    label = { Text(stringResource(R.string.wifi_walk_spot_hint)) },
-                                    singleLine = true,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                Button(onClick = {
-                                    viewModel.addWalkSpot(walkLabel)
-                                    walkLabel = ""
-                                }) {
-                                    Icon(Icons.Default.AddLocationAlt, contentDescription = stringResource(R.string.wifi_walk_add_spot))
-                                }
-                            }
-                        }
-                    }
+            4 -> {
+                WifiHeatmapAndWalkTab(viewModel = viewModel)
+            }
 
-                    if (walkPoints.isNotEmpty()) {
-                        item {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(stringResource(R.string.wifi_walk_recorded_title, walkPoints.size), style = MaterialTheme.typography.titleSmall)
-                                IconButton(onClick = { viewModel.clearWalkSpots() }) {
-                                    Icon(Icons.Default.DeleteOutline, contentDescription = stringResource(R.string.clear))
-                                }
-                            }
-                        }
-                        items(walkPoints, key = { it.id }) { pt ->
-                            Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(12.dp),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column(Modifier.weight(1f)) {
-                                        Text(pt.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
-                                        Text(
-                                            "${pt.ssid} • ${stringResource(R.string.wifi_band_channel_fmt, pt.band.label, pt.channel)} • ${pt.linkSpeedMbps} Mbps",
-                                            style = MaterialTheme.typography.bodySmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                    }
-                                    Text(
-                                        text = "${pt.rssiDbm} dBm",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = signalColorForDbm(pt.rssiDbm)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+            5 -> {
+                WifiQrTab(viewModel = viewModel)
             }
         }
     }

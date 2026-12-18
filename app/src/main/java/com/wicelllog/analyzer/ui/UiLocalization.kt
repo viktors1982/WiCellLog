@@ -6,11 +6,15 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
 import com.wicelllog.analyzer.R
+import com.wicelllog.analyzer.data.model.ActivityKind
 import com.wicelllog.analyzer.data.model.BottleneckResult
 import com.wicelllog.analyzer.data.model.BottleneckStatus
 import com.wicelllog.analyzer.data.model.CellLookupSource
+import com.wicelllog.analyzer.data.model.NatVerdict
 import com.wicelllog.analyzer.data.model.RogueApFinding
 import com.wicelllog.analyzer.data.model.RogueApFindingType
+import com.wicelllog.analyzer.data.model.RouterFindingCode
+import com.wicelllog.analyzer.data.model.SpeedTestPhase
 import com.wicelllog.analyzer.data.model.WifiSecurityLevel
 import java.util.Locale
 
@@ -125,4 +129,46 @@ fun localizedDeviceType(deviceType: String): String = when (deviceType) {
     "Web Device" -> stringResource(R.string.lan_dev_web)
     "LAN Host", "Host" -> stringResource(R.string.lan_dev_host)
     else -> deviceType
+}
+
+@Composable
+fun localizedActivityKind(kind: ActivityKind): String = when (kind) {
+    ActivityKind.STREAMING_4K -> stringResource(R.string.activity_streaming_4k)
+    ActivityKind.ONLINE_GAMING -> stringResource(R.string.activity_gaming)
+    ActivityKind.VIDEO_CALL -> stringResource(R.string.activity_video_call)
+    ActivityKind.VOIP_CALL -> stringResource(R.string.activity_voip)
+}
+
+@Composable
+fun localizedSpeedPhase(phase: SpeedTestPhase): String = when (phase) {
+    SpeedTestPhase.IDLE -> stringResource(R.string.tools_bloat_phase_idle)
+    SpeedTestPhase.BASELINE_PING -> stringResource(R.string.tools_bloat_phase_ping)
+    SpeedTestPhase.DOWNLOAD_LOADED -> stringResource(R.string.tools_bloat_phase_dl)
+    SpeedTestPhase.UPLOAD_LOADED -> stringResource(R.string.tools_bloat_phase_ul)
+    SpeedTestPhase.COMPLETED -> stringResource(R.string.tools_bloat_phase_done)
+    SpeedTestPhase.FAILED -> stringResource(R.string.tools_bloat_phase_fail)
+}
+
+@Composable
+fun localizedNatVerdict(verdict: NatVerdict): String = when (verdict) {
+    NatVerdict.DIRECT_PUBLIC -> stringResource(R.string.nat_verdict_direct)
+    NatVerdict.SINGLE_NAT_CLEAN -> stringResource(R.string.nat_verdict_single)
+    NatVerdict.CGNAT_DETECTED -> stringResource(R.string.nat_verdict_cgnat)
+    NatVerdict.DOUBLE_NAT_DETECTED -> stringResource(R.string.nat_verdict_double)
+    NatVerdict.CAPTIVE_PORTAL -> stringResource(R.string.nat_verdict_captive)
+    NatVerdict.OFFLINE -> stringResource(R.string.nat_verdict_offline)
+}
+
+@Composable
+fun localizedRouterFinding(code: RouterFindingCode): String = when (code) {
+    RouterFindingCode.TELNET_OPEN -> stringResource(R.string.router_find_telnet)
+    RouterFindingCode.FTP_OPEN -> stringResource(R.string.router_find_ftp)
+    RouterFindingCode.HTTP_ADMIN_OPEN -> stringResource(R.string.router_find_http)
+    RouterFindingCode.SMB_OPEN -> stringResource(R.string.router_find_smb)
+    RouterFindingCode.UPNP_EXPOSED -> stringResource(R.string.router_find_upnp)
+    RouterFindingCode.SNMP_OPEN -> stringResource(R.string.router_find_snmp)
+    RouterFindingCode.TR069_OPEN -> stringResource(R.string.router_find_tr069)
+    RouterFindingCode.WINBOX_OPEN -> stringResource(R.string.router_find_winbox)
+    RouterFindingCode.WEAK_WIFI_SECURITY -> stringResource(R.string.router_find_weak_wifi)
+    RouterFindingCode.WPS_ENABLED -> stringResource(R.string.router_find_wps)
 }
