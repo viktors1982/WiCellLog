@@ -213,7 +213,7 @@ class WifiAnalyzerEngine(private val context: Context) {
             }
             val caps = sr.capabilities.orEmpty()
             val rawIes = extractRawInformationElements(sr)
-            val ieFlags = WifiIeDecoder.decode(rawIes, caps, band, channel)
+            val ieFlags = WifiIeDecoder.decode(rawIes, caps, band, channel, widthMhz, centerChannel)
             val (isMlo, mloLinks) = extractWifi7MloInfo(sr)
 
             WifiScanAp(

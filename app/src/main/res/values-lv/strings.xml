@@ -390,6 +390,9 @@
     <string name="wifi_qr_hidden">Slēpts tīkls</string>
     <string name="wifi_qr_use_connected">Izmantot aktīvo SSID</string>
     <string name="wifi_qr_enter_ssid">Ievadi SSID, lai izveidotu skenējamu QR kodu.</string>
+    <string name="wifi_qr_too_long">Dati pārsniedz QR V10 ietilpību (213 UTF-8 baiti). Saīsini SSID vai paroli.</string>
+    <string name="wifi_qr_show_password">Rādīt vai slēpt paroli</string>
+    <string name="wifi_qr_sec_open">Atvērts</string>
 
     <!-- Torņi un RF Pro -->
     <string name="cell_tab_align">Antena un RF</string>
@@ -415,6 +418,14 @@
     <string name="cell_rf_calc_subtitle">3GPP eNB/gNB ↔ Cell ID, EARFCN/NR-ARFCN dekoders, FSPL un 1. Freneļa zona</string>
     <string name="cell_rf_calc_arfcn_hint">EARFCN / NR-ARFCN (piem., 1850 vai 640000)</string>
     <string name="cell_rf_calc_eci_hint">LTE ECI vai 5G NCI (piem., 3160323)</string>
+    <string name="cell_rf_calc_enb_hint">eNB / gNB ID</string>
+    <string name="cell_rf_calc_sector_hint">Sektora / šūnas ID</string>
+    <string name="cell_rf_calc_mode_decode">ECI/NCI → eNB</string>
+    <string name="cell_rf_calc_mode_encode">eNB + Sekt. → ECI</string>
+    <string name="cell_rf_calc_lte_result">→ eNB ID: %1$d • Sektors: %2$d</string>
+    <string name="cell_rf_calc_nr_result">→ gNB ID: %1$d • Lokālā šūna: %2$d</string>
+    <string name="cell_rf_calc_encoded_lte">→ LTE ECI: %1$d</string>
+    <string name="cell_rf_calc_encoded_nr">→ 5G NR NCI: %1$d</string>
     <string name="cell_rf_calc_dist_hint">Attālums (km)</string>
     <string name="cell_rf_calc_freq_hint">Frekvence (MHz)</string>
     <string name="cell_rf_calc_fspl">FSPL zudumi</string>
@@ -533,6 +544,24 @@
     <string name="event_lan_intruder_title">Jauna LAN ierīce → %1$s</string>
     <string name="event_host_down_title">Serveris NEPIEEJAMS → %1$s</string>
     <string name="event_host_up_title">Serveris atjaunots → %1$s</string>
+    <string name="banner_floorplan_load_failed">Neizdevās nolasīt izvēlēto telpas plāna attēlu.</string>
+    <string name="tools_iperf_local_ip">Lokālā IP: %1$s:%2$s</string>
+    <string name="tools_router_gateway_label">Vārteja</string>
+    <string name="tools_router_score_label">Vērtējums</string>
+    <string name="tools_nat_yes">Ir</string>
+    <string name="tools_nat_no">Nav</string>
+    <string name="tools_nat_on">IESL.</string>
+    <string name="tools_nat_off">IZSL.</string>
+    <string name="tools_nat_vpn_active">Aktīvs</string>
+    <string name="tools_nat_vpn_off">Izsl.</string>
+    <string name="tools_nat_auto">Autom.</string>
+    <string name="tools_tls_protocol_label">Protokols</string>
+    <string name="tools_tls_expiry_label">Termiņš</string>
+    <string name="tools_tls_cn_issuer">CN: %1$s • Izdevējs: %2$s</string>
+    <string name="tools_tls_cipher">Šifrs: %1$s</string>
+    <string name="tools_rdap_handle">ID: %1$s</string>
+    <string name="tools_rdap_country">Valsts: %1$s</string>
+    <string name="tools_rdap_dates">Reģ.: %1$s • Term.: %2$s</string>
     <plurals name="banner_lan_intruders_found">
         <item quantity="zero">Brīdinājums: atklāts %1$d jaunu nezināmu LAN ierīču!</item>
         <item quantity="one">Brīdinājums: atklāta %1$d jauna nezināma LAN ierīce!</item>

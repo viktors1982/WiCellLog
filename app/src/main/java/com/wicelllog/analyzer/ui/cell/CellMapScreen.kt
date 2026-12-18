@@ -11,6 +11,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -87,6 +89,7 @@ import org.osmdroid.views.overlay.Polyline
 import java.util.Locale
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CellMapScreen(viewModel: MainViewModel) {
     val context = LocalContext.current
@@ -215,11 +218,12 @@ fun CellMapScreen(viewModel: MainViewModel) {
                     }
 
                     // Bottom-left Pro Map Layer Chips: Sector Cone / RSRP Dots / Dark Map (#41)
-                    Row(
+                    FlowRow(
                         modifier = Modifier
                             .align(Alignment.BottomStart)
                             .padding(start = 10.dp, bottom = 14.dp, end = 84.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         FilterChip(
                             selected = showSectorCone,

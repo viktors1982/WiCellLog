@@ -192,23 +192,26 @@ fun LiveDashboardScreen(
             }
         }
 
-        // Real-World Activity Readiness (4K Stream / Gaming / Video Call / VoIP)
+        // Real-World Activity Readiness (4K Stream / Gaming / Video Call / VoIP) in clean 2x2 grid
         item {
             SectionCard(
                 title = stringResource(R.string.live_readiness_title),
                 subtitle = stringResource(R.string.live_readiness_subtitle)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    activityScores.forEach { act ->
-                        MetricPill(
-                            label = localizedActivityKind(act.kind),
-                            value = "${act.grade.label} (${act.score}%)",
-                            accent = gradeColor(act.grade),
-                            modifier = Modifier.weight(1f)
-                        )
+                activityScores.chunked(2).forEachIndexed { rowIdx, pair ->
+                    if (rowIdx > 0) Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        pair.forEach { act ->
+                            MetricPill(
+                                label = localizedActivityKind(act.kind),
+                                value = "${act.grade.label} (${act.score}%)",
+                                accent = gradeColor(act.grade),
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
                     }
                 }
             }

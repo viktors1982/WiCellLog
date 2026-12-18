@@ -44,6 +44,9 @@ import com.wicelllog.analyzer.network.WifiAnalyzerEngine
 import com.wicelllog.analyzer.util.AppLocaleManager
 import com.wicelllog.analyzer.widget.WiCellHomeWidgetProvider
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -442,6 +445,7 @@ class WiCellRepository(
         _remainingWifiScans.value = wifiEngine.remainingScanQuota()
         val aps = wifiEngine.readScanResults(_wifiConnection.value.bssid)
         _wifiScanAps.value = aps
+        updateWifiApTimeSeries(aps)
         ok
     }
 
@@ -534,15 +538,21 @@ class WiCellRepository(
     }
 
     suspend fun exportHeatmapPng(background: Bitmap? = null): File = withContext(Dispatchers.IO) {
+        val validBg = background?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
+        val aspect = if (validBg != null) {
+            (validBg.width.toFloat() / validBg.height.toFloat()).coerceIn(0.65f, 1.8f)
+        } else {
+            4f / 3f
+        }
         val width = 1200
-        val height = 900
+        val height = (width / aspect).toInt().coerceIn(660, 1850)
         val outBmp = createBitmap(width, height)
         val canvas = Canvas(outBmp)
         canvas.drawColor(AndroidColor.rgb(12, 17, 23))
 
-        if (background != null) {
+        if (validBg != null) {
             val dest = android.graphics.Rect(0, 0, width, height)
-            canvas.drawBitmap(background, null, dest, Paint(Paint.FILTER_BITMAP_FLAG))
+            canvas.drawBitmap(validBg, null, dest, Paint(Paint.FILTER_BITMAP_FLAG))
         } else {
             val gridPaint = Paint().apply {
                 color = AndroidColor.argb(65, 148, 163, 184)
@@ -626,6 +636,18 @@ class WiCellRepository(
                 val list = apHistoryMap.getOrPut(ap.bssid.uppercase(Locale.US)) { mutableListOf() }
                 list += now to ap.rssiDbm
                 if (list.size > 30) list.removeAt(0)
+            }
+            // Evict stale BSSIDs unseen for >5 minutes or beyond cap so drive-tests never grow unboundedly in RAM
+            val staleCutoff = now - 300_000L
+            val iter = apHistoryMap.entries.iterator()
+            while (iter.hasNext()) {
+                val entry = iter.next()
+                val lastTs = entry.value.lastOrNull()?.first ?: 0L
+                if (lastTs < staleCutoff) iter.remove()
+            }
+            while (apHistoryMap.size > 64) {
+                val oldestKey = apHistoryMap.entries.minByOrNull { it.value.lastOrNull()?.first ?: 0L }?.key ?: break
+                apHistoryMap.remove(oldestKey)
             }
             val metaByBssid = aps.associateBy { it.bssid.uppercase(Locale.US) }
             val series = apHistoryMap.entries
@@ -726,41 +748,46 @@ class WiCellRepository(
 
     suspend fun checkAllWatchedHosts(): List<WatchedHostEntity> = withContext(Dispatchers.IO) {
         val list = dao.getAllWatchedHosts()
+        if (list.isEmpty()) return@withContext emptyList()
         val now = System.currentTimeMillis()
         val locCtx = AppLocaleManager.localizedContext(context)
-        list.map { item ->
-            val (isUp, rtt) = proDiagnostics.probeWatchedHost(item.host, item.port)
-            val prevUp = item.lastUp
-            val updated = item.copy(
-                lastUp = isUp,
-                lastRttMs = rtt,
-                lastCheckedMs = now,
-                totalChecks = item.totalChecks + 1,
-                upChecks = item.upChecks + if (isUp) 1 else 0,
-                consecutiveFailures = if (isUp) 0 else item.consecutiveFailures + 1
-            )
-            dao.upsertWatchedHost(updated)
+        coroutineScope {
+            list.map { item ->
+                async {
+                    val (isUp, rtt) = proDiagnostics.probeWatchedHost(item.host, item.port)
+                    val prevUp = item.lastUp
+                    val updated = item.copy(
+                        lastUp = isUp,
+                        lastRttMs = rtt,
+                        lastCheckedMs = now,
+                        totalChecks = item.totalChecks + 1,
+                        upChecks = item.upChecks + if (isUp) 1 else 0,
+                        consecutiveFailures = if (isUp) 0 else item.consecutiveFailures + 1
+                    )
+                    dao.upsertWatchedHost(updated)
 
-            if (prevUp == true && !isUp) {
-                dao.insertEvent(
-                    RfEventEntity(
-                        timestampMs = now,
-                        category = "HOST_DOWN",
-                        title = locCtx.getString(R.string.event_host_down_title, item.label),
-                        details = "${item.host}${if (item.port > 0) ":${item.port}" else ""}"
-                    )
-                )
-            } else if (prevUp == false && isUp) {
-                dao.insertEvent(
-                    RfEventEntity(
-                        timestampMs = now,
-                        category = "HOST_UP",
-                        title = locCtx.getString(R.string.event_host_up_title, item.label),
-                        details = "${item.host} (${rtt?.let { "%.1f ms".format(Locale.US, it) } ?: "OK"})"
-                    )
-                )
-            }
-            updated
+                    if (prevUp == true && !isUp) {
+                        dao.insertEvent(
+                            RfEventEntity(
+                                timestampMs = now,
+                                category = "HOST_DOWN",
+                                title = locCtx.getString(R.string.event_host_down_title, item.label),
+                                details = "${item.host}${if (item.port > 0) ":${item.port}" else ""}"
+                            )
+                        )
+                    } else if (prevUp == false && isUp) {
+                        dao.insertEvent(
+                            RfEventEntity(
+                                timestampMs = now,
+                                category = "HOST_UP",
+                                title = locCtx.getString(R.string.event_host_up_title, item.label),
+                                details = "${item.host} (${rtt?.let { "%.1f ms".format(Locale.US, it) } ?: "OK"})"
+                            )
+                        )
+                    }
+                    updated
+                }
+            }.awaitAll()
         }
     }
 

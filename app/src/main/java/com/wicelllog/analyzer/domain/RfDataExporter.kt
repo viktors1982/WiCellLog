@@ -37,6 +37,7 @@ object RfDataExporter {
         writer.appendLine("WigleWifi-1.4,appRelease=2.0.0,model=Android,release=16,device=WiCellLog,display=WiCellLog,board=Android,brand=WiCellLog")
         writer.appendLine("MAC,SSID,AuthMode,FirstSeen,Channel,RSSI,CurrentLatitude,CurrentLongitude,AltitudeMeters,AccuracyMeters,Type")
 
+        val capsByBssid = scanAps.associate { it.bssid.uppercase(Locale.US) to it.capabilities.ifBlank { "[${it.security.label}]" } }
         val emittedKeys = HashSet<String>()
         for (s in samples) {
             val lat = s.latitude?.takeIf { it.isFinite() } ?: continue
@@ -47,11 +48,12 @@ object RfDataExporter {
             if (!s.wifiBssid.isNullOrBlank() && s.wifiRssiDbm != null) {
                 val key = "W:${s.wifiBssid}:${s.timestampMs / 10_000L}"
                 if (emittedKeys.add(key)) {
+                    val authMode = capsByBssid[s.wifiBssid.uppercase(Locale.US)] ?: "[ESS]"
                     writer.appendLine(
                         listOf(
                             csvEscape(s.wifiBssid),
                             csvEscape(s.wifiSsid.orEmpty()),
-                            "[WPA2-PSK-CCMP][ESS]",
+                            csvEscape(authMode),
                             seen,
                             (s.wifiChannel ?: 0).toString(),
                             s.wifiRssiDbm.toString(),

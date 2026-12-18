@@ -380,6 +380,9 @@
     <string name="wifi_qr_hidden">Hidden Network</string>
     <string name="wifi_qr_use_connected">Use Connected SSID</string>
     <string name="wifi_qr_enter_ssid">Enter an SSID above to render a scannable QR code.</string>
+    <string name="wifi_qr_too_long">Credentials exceed QR Version 10 capacity (213 UTF-8 bytes). Shorten SSID or password.</string>
+    <string name="wifi_qr_show_password">Toggle password visibility</string>
+    <string name="wifi_qr_sec_open">Open</string>
 
     <!-- Cell & Map Pro: Sector Cone, Heatmap Dots, Dark Map, CA, Alignment & RF Calc -->
     <string name="cell_tab_align">Align &amp; RF</string>
@@ -405,6 +408,14 @@
     <string name="cell_rf_calc_subtitle">3GPP eNB/gNB ↔ Cell ID, EARFCN/NR-ARFCN decoder, FSPL &amp; 1st Fresnel Zone</string>
     <string name="cell_rf_calc_arfcn_hint">EARFCN / NR-ARFCN (e.g. 1850 or 640000)</string>
     <string name="cell_rf_calc_eci_hint">LTE ECI or 5G NCI (e.g. 3160323)</string>
+    <string name="cell_rf_calc_enb_hint">eNB / gNB ID</string>
+    <string name="cell_rf_calc_sector_hint">Sector / Cell ID</string>
+    <string name="cell_rf_calc_mode_decode">ECI/NCI → eNB</string>
+    <string name="cell_rf_calc_mode_encode">eNB + Sec → ECI</string>
+    <string name="cell_rf_calc_lte_result">→ eNB ID: %1$d • Sector: %2$d</string>
+    <string name="cell_rf_calc_nr_result">→ gNB ID: %1$d • Local Cell: %2$d</string>
+    <string name="cell_rf_calc_encoded_lte">→ LTE ECI: %1$d</string>
+    <string name="cell_rf_calc_encoded_nr">→ 5G NR NCI: %1$d</string>
     <string name="cell_rf_calc_dist_hint">Link Distance (km)</string>
     <string name="cell_rf_calc_freq_hint">Frequency (MHz)</string>
     <string name="cell_rf_calc_fspl">FSPL</string>
@@ -521,6 +532,24 @@
     <string name="event_lan_intruder_title">New LAN Device → %1$s</string>
     <string name="event_host_down_title">Host DOWN → %1$s</string>
     <string name="event_host_up_title">Host Recovered → %1$s</string>
+    <string name="banner_floorplan_load_failed">Could not decode selected floor-plan image.</string>
+    <string name="tools_iperf_local_ip">Local IP: %1$s:%2$s</string>
+    <string name="tools_router_gateway_label">Gateway</string>
+    <string name="tools_router_score_label">Score</string>
+    <string name="tools_nat_yes">OK</string>
+    <string name="tools_nat_no">No</string>
+    <string name="tools_nat_on">ON</string>
+    <string name="tools_nat_off">OFF</string>
+    <string name="tools_nat_vpn_active">Active</string>
+    <string name="tools_nat_vpn_off">Off</string>
+    <string name="tools_nat_auto">Auto</string>
+    <string name="tools_tls_protocol_label">Protocol</string>
+    <string name="tools_tls_expiry_label">Expiry</string>
+    <string name="tools_tls_cn_issuer">CN: %1$s • Issuer: %2$s</string>
+    <string name="tools_tls_cipher">Cipher: %1$s</string>
+    <string name="tools_rdap_handle">Handle: %1$s</string>
+    <string name="tools_rdap_country">Country: %1$s</string>
+    <string name="tools_rdap_dates">Reg: %1$s • Exp: %2$s</string>
     <plurals name="banner_lan_intruders_found">
         <item quantity="one">Alert: %1$d new unknown LAN device detected!</item>
         <item quantity="other">Alert: %1$d new unknown LAN devices detected!</item>

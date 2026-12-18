@@ -29,6 +29,7 @@ class WiCellHomeWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
         val repo = (context.applicationContext as? WiCellLogApp)?.container?.repository
+        // Render cached snapshot immediately so launcher never sees an uninitialized layout
         updateWidgets(
             context = context,
             manager = appWidgetManager,
@@ -36,6 +37,24 @@ class WiCellHomeWidgetProvider : AppWidgetProvider() {
             wifi = repo?.wifiConnection?.value,
             cell = repo?.servingCell?.value
         )
+        // Poll live telemetry asynchronously so first placement, reboot, and 30-min periodic updates show live RF data
+        if (repo != null) {
+            val pendingResult = goAsync()
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                try {
+                    runCatching { repo.pollTelemetry(persistToDb = false) }
+                    updateWidgets(
+                        context = context,
+                        manager = appWidgetManager,
+                        appWidgetIds = appWidgetIds,
+                        wifi = repo.wifiConnection.value,
+                        cell = repo.servingCell.value
+                    )
+                } finally {
+                    pendingResult.finish()
+                }
+            }
+        }
     }
 
     override fun onReceive(context: Context, intent: Intent) {

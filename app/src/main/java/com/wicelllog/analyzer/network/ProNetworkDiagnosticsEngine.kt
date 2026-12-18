@@ -18,9 +18,11 @@ import com.wicelllog.analyzer.data.model.TlsInspectionResult
 import com.wicelllog.analyzer.data.model.TracerouteHop
 import com.wicelllog.analyzer.data.model.WifiConnectionInfo
 import com.wicelllog.analyzer.domain.ProDiagnosticsParser
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -30,19 +32,25 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.BufferedReader
 import java.io.InputStreamReader
+import java.net.DatagramPacket
+import java.net.DatagramSocket
 import java.net.HttpURLConnection
+import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.net.URL
+import java.net.URLEncoder
 import java.security.MessageDigest
 import java.security.cert.X509Certificate
 import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SNIHostName
 import javax.net.ssl.SSLSocket
@@ -132,13 +140,19 @@ class ProNetworkDiagnosticsEngine(
                     val buf = ByteArray(32_768)
                     while (isActive && System.currentTimeMillis() < dlDeadlineMs) {
                         runCatching {
-                            val conn = (URL("https://speed.cloudflare.com/__down?bytes=15000000").openConnection() as HttpsURLConnection).apply {
+                            // Cloudflare speed worker accepts standard sizes (10 MB = 10000000); arbitrary sizes like 15000000 return HTTP 403
+                            val conn = (URL("https://speed.cloudflare.com/__down?bytes=10000000").openConnection() as HttpsURLConnection).apply {
                                 requestMethod = "GET"
                                 connectTimeout = 3_500
                                 readTimeout = 3_500
+                                useCaches = false
                                 setRequestProperty("User-Agent", "WiCellLog/2.0")
                             }
                             try {
+                                if (conn.responseCode !in 200..299) {
+                                    delay(150L)
+                                    return@runCatching
+                                }
                                 conn.inputStream.use { input ->
                                     while (isActive && System.currentTimeMillis() < dlDeadlineMs) {
                                         val n = input.read(buf)
@@ -154,11 +168,20 @@ class ProNetworkDiagnosticsEngine(
                 }
             }
             streamJobs.forEach { it.join() }
-            probeJob.cancel()
+            probeJob.cancelAndJoin()
         }
 
         val dlElapsedSec = ((System.nanoTime() - dlStartNs) / 1_000_000_000.0).coerceAtLeast(0.3)
-        val finalDlMbps = (dlBytes.get() * 8.0 / 1_000_000.0) / dlElapsedSec
+        val totalDlBytes = dlBytes.get()
+        if (totalDlBytes <= 0L) {
+            val failed = state.copy(
+                phase = SpeedTestPhase.FAILED,
+                error = "Download test blocked or unreachable"
+            )
+            onUpdate(failed)
+            return@withContext failed
+        }
+        val finalDlMbps = (totalDlBytes * 8.0 / 1_000_000.0) / dlElapsedSec
         val dlLoadedMed = ProDiagnosticsParser.median(dlLoadedRtts.toList()) ?: idleMedian
         val dlDelta = (dlLoadedMed - idleMedian).coerceAtLeast(0.0)
 
@@ -197,16 +220,19 @@ class ProNetworkDiagnosticsEngine(
                 }
             }
 
-            val streamJobs = List(2) {
+            val streamJobs = List(3) {
                 launch(Dispatchers.IO) {
+                    // Adaptive chunk size (256 KB -> 2 MB) so slow LTE uploads confirm accurately and fiber saturates cleanly
+                    var chunkSize = 262_144
                     while (isActive && System.currentTimeMillis() < ulDeadlineMs) {
+                        val reqStartMs = System.currentTimeMillis()
                         runCatching {
-                            val chunkSize = 2_097_152 // 2 MB POST burst
                             val conn = (URL("https://speed.cloudflare.com/__up").openConnection() as HttpsURLConnection).apply {
                                 requestMethod = "POST"
                                 doOutput = true
                                 connectTimeout = 3_500
-                                readTimeout = 3_500
+                                readTimeout = 4_000
+                                useCaches = false
                                 setFixedLengthStreamingMode(chunkSize)
                                 setRequestProperty("Content-Type", "application/octet-stream")
                                 setRequestProperty("User-Agent", "WiCellLog/2.0")
@@ -214,15 +240,21 @@ class ProNetworkDiagnosticsEngine(
                             try {
                                 conn.outputStream.use { out ->
                                     var remaining = chunkSize
-                                    while (remaining > 0 && isActive && System.currentTimeMillis() < ulDeadlineMs) {
+                                    while (remaining > 0 && isActive) {
                                         val toWrite = minOf(remaining, payloadChunk.size)
                                         out.write(payloadChunk, 0, toWrite)
-                                        ulBytes.addAndGet(toWrite.toLong())
                                         remaining -= toWrite
                                     }
                                     out.flush()
                                 }
-                                runCatching { conn.responseCode }
+                                if (conn.responseCode in 200..299) {
+                                    ulBytes.addAndGet(chunkSize.toLong())
+                                    runCatching { conn.inputStream.use { it.readBytes() } }
+                                    val durMs = System.currentTimeMillis() - reqStartMs
+                                    if (durMs < 220L && chunkSize < 2_097_152) {
+                                        chunkSize = (chunkSize * 2).coerceAtMost(2_097_152)
+                                    }
+                                }
                             } finally {
                                 conn.disconnect()
                             }
@@ -231,7 +263,7 @@ class ProNetworkDiagnosticsEngine(
                 }
             }
             streamJobs.forEach { it.join() }
-            probeJob.cancel()
+            probeJob.cancelAndJoin()
         }
 
         val ulElapsedSec = ((System.nanoTime() - ulStartNs) / 1_000_000_000.0).coerceAtLeast(0.3)
@@ -256,7 +288,7 @@ class ProNetworkDiagnosticsEngine(
     private fun probeHttpRttMs(urlStr: String, timeoutMs: Int = 2_500): Double? = runCatching {
         val startNs = System.nanoTime()
         val conn = (URL(urlStr).openConnection() as HttpsURLConnection).apply {
-            requestMethod = "HEAD"
+            requestMethod = "GET"
             connectTimeout = timeoutMs
             readTimeout = timeoutMs
             useCaches = false
@@ -265,6 +297,7 @@ class ProNetworkDiagnosticsEngine(
         try {
             val code = conn.responseCode
             if (code in 200..399) {
+                runCatching { conn.inputStream.use { it.read() } }
                 ((System.nanoTime() - startNs) / 1_000_000.0).coerceAtLeast(0.5)
             } else {
                 null
@@ -275,17 +308,18 @@ class ProNetworkDiagnosticsEngine(
     }.getOrNull()
 
     /**
-     * Non-root Hop-by-Hop Traceroute using Android's `/system/bin/ping -c 1 -t <ttl> -W 2`.
+     * Non-root Hop-by-Hop Traceroute using Android's `/system/bin/ping` (IPv4) or `/system/bin/ping6` (IPv6).
      */
     suspend fun runTraceroute(
         targetHost: String,
         maxHops: Int = 24,
         onHop: (TracerouteHop) -> Unit
     ): List<TracerouteHop> = withContext(Dispatchers.IO) {
-        val clean = targetHost.trim().ifBlank { "1.1.1.1" }
+        val clean = targetHost.trim().removePrefix("[").removeSuffix("]").ifBlank { "1.1.1.1" }
         val resolvedAddr = runCatching { InetAddress.getByName(clean) }.getOrNull() ?: return@withContext emptyList()
-        val targetIp = resolvedAddr.hostAddress.orEmpty()
+        val targetIp = resolvedAddr.hostAddress.orEmpty().substringBefore("%")
         if (targetIp.isBlank()) return@withContext emptyList()
+        val isIpv6 = resolvedAddr is Inet6Address
 
         val hops = mutableListOf<TracerouteHop>()
         var consecutiveTimeouts = 0
@@ -293,7 +327,7 @@ class ProNetworkDiagnosticsEngine(
         for (ttl in 1..maxHops.coerceIn(1, 30)) {
             if (!currentCoroutineContext().isActive) break
             val startNs = System.nanoTime()
-            val output = executePingCommand(listOf("-c", "1", "-t", ttl.toString(), "-W", "2", targetIp))
+            val output = executePingCommand(listOf("-c", "1", "-t", ttl.toString(), "-W", "2", targetIp), isIpv6 = isIpv6)
             val elapsedMs = ((System.nanoTime() - startNs) / 1_000_000.0).coerceAtLeast(0.5)
             var hop = ProDiagnosticsParser.parsePingTracerouteHop(ttl, targetIp, output, elapsedMs)
 
@@ -326,45 +360,66 @@ class ProNetworkDiagnosticsEngine(
 
     /**
      * Path MTU Discovery (PMTUD) via binary search with DF-bit ping (`-M do -s <payload>`).
-     * IPv4 MTU = ICMP payload + 28 bytes (20 IP + 8 ICMP header).
+     * Prefers IPv4 (28B header overhead, min 576B MTU) for dual-stack hosts, with IPv6 support
+     * (48B header overhead, min 1280B MTU) when targeting IPv6-only hosts.
      */
     suspend fun discoverPathMtu(
         targetHost: String,
         onStep: (MtuProbeStep) -> Unit = {}
     ): MtuDiscoveryResult = withContext(Dispatchers.IO) {
-        val clean = targetHost.trim().ifBlank { "1.1.1.1" }
-        val targetIp = runCatching { InetAddress.getByName(clean).hostAddress }.getOrNull()
+        val clean = targetHost.trim().removePrefix("[").removeSuffix("]").ifBlank { "1.1.1.1" }
+        val allAddrs = runCatching { InetAddress.getAllByName(clean) }.getOrNull()
+        val chosenAddr = allAddrs?.firstOrNull { it is Inet4Address } ?: allAddrs?.firstOrNull()
             ?: return@withContext MtuDiscoveryResult(clean, error = "Cannot resolve host")
+        val targetIp = chosenAddr.hostAddress.orEmpty().substringBefore("%")
+        val isIpv6 = chosenAddr is Inet6Address
+        val headerOverhead = if (isIpv6) 48 else 28
+        val minPayload = if (isIpv6) 1280 - headerOverhead else 576 - headerOverhead
+        val maxStdPayload = 1500 - headerOverhead
 
         val steps = mutableListOf<MtuProbeStep>()
+        var unsupportedFlag = false
 
         fun probePayload(payload: Int): Boolean {
-            val out = executePingCommand(listOf("-c", "1", "-M", "do", "-s", payload.toString(), "-W", "2", targetIp))
-            val ok = out.contains("bytes from", ignoreCase = true) && !out.contains("Frag needed", ignoreCase = true) &&
-                !out.contains("Message too long", ignoreCase = true)
-            val step = MtuProbeStep(payloadBytes = payload, mtuBytes = payload + 28, success = ok)
+            val out = executePingCommand(
+                listOf("-c", "1", "-M", "do", "-s", payload.toString(), "-W", "2", targetIp),
+                isIpv6 = isIpv6
+            )
+            if (out.contains("invalid option", ignoreCase = true) || out.contains("Usage:", ignoreCase = true)) {
+                unsupportedFlag = true
+            }
+            val ok = out.contains("bytes from", ignoreCase = true) &&
+                !out.contains("Frag needed", ignoreCase = true) &&
+                !out.contains("Message too long", ignoreCase = true) &&
+                !out.contains("Packet too big", ignoreCase = true)
+            val step = MtuProbeStep(payloadBytes = payload, mtuBytes = payload + headerOverhead, success = ok)
             steps += step
             onStep(step)
             return ok
         }
 
-        // Verify baseline reachability at minimum 576 MTU (payload 548)
-        if (!probePayload(548)) {
+        // Verify baseline reachability at minimum MTU (576 IPv4 / 1280 IPv6)
+        if (!probePayload(minPayload)) {
+            val msg = if (unsupportedFlag) {
+                "Device ping binary does not support DF-bit (-M do) probing"
+            } else {
+                "ICMP blocked or host unreachable"
+            }
             return@withContext MtuDiscoveryResult(
                 target = clean,
                 steps = steps,
-                error = "ICMP blocked or host unreachable"
+                error = msg
             )
         }
 
-        // Fast-path test standard 1500 Ethernet MTU (payload 1472)
-        if (probePayload(1472)) {
+        // Fast-path test standard 1500 Ethernet MTU
+        if (probePayload(maxStdPayload)) {
             return@withContext MtuDiscoveryResult(target = clean, optimalMtu = 1500, steps = steps)
         }
 
-        // Binary search between 548 and 1471
-        var low = 548
-        var high = 1471
+        // Binary search between minPayload and maxStdPayload - 1
+        var low = minPayload
+        var high = maxStdPayload - 1
         while (low < high && currentCoroutineContext().isActive) {
             val mid = (low + high + 1) / 2
             if (probePayload(mid)) {
@@ -373,24 +428,88 @@ class ProNetworkDiagnosticsEngine(
                 high = mid - 1
             }
         }
-        MtuDiscoveryResult(target = clean, optimalMtu = low + 28, steps = steps)
+        MtuDiscoveryResult(target = clean, optimalMtu = low + headerOverhead, steps = steps)
     }
 
-    private fun executePingCommand(args: List<String>): String {
-        val candidates = listOf("/system/bin/ping", "ping")
-        for (bin in candidates) {
+    private fun executePingCommand(args: List<String>, isIpv6: Boolean = false): String {
+        val candidates: List<List<String>> = if (isIpv6) {
+            listOf(
+                listOf("/system/bin/ping6") + args,
+                listOf("/system/bin/ping", "-6") + args,
+                listOf("ping6") + args,
+                listOf("ping", "-6") + args
+            )
+        } else {
+            listOf(
+                listOf("/system/bin/ping") + args,
+                listOf("ping") + args
+            )
+        }
+        for (cmd in candidates) {
             val res = runCatching {
-                val proc = ProcessBuilder(listOf(bin) + args)
+                val proc = ProcessBuilder(cmd)
                     .redirectErrorStream(true)
                     .start()
+                val buf = StringBuilder()
+                val readerThread = Thread {
+                    runCatching {
+                        BufferedReader(InputStreamReader(proc.inputStream)).use { br ->
+                            val chars = CharArray(1024)
+                            while (true) {
+                                val n = br.read(chars)
+                                if (n <= 0) break
+                                if (buf.length < 16_384) buf.append(chars, 0, n)
+                            }
+                        }
+                    }
+                }.apply { isDaemon = true; start() }
                 val finished = proc.waitFor(3_000L, TimeUnit.MILLISECONDS)
-                val out = BufferedReader(InputStreamReader(proc.inputStream)).use { it.readText() }
-                if (!finished) proc.destroyForcibly()
-                out
+                if (!finished) {
+                    proc.destroyForcibly()
+                }
+                readerThread.join(400L)
+                buf.toString()
             }.getOrNull()
             if (res != null) return res
         }
         return ""
+    }
+
+    /**
+     * Parses a user-supplied host/URL into `(cleanHost, effectivePort)`.
+     * Supports `cloudflare.com`, `https://example.com:8443/path`, `[2606:4700:4700::1111]:8443`, etc.
+     */
+    internal fun parseHostAndPort(hostInput: String, defaultPort: Int): Pair<String, Int> {
+        val trimmed = hostInput.trim()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .substringBefore("/")
+            .substringBefore("?")
+            .substringBefore("#")
+        if (trimmed.isBlank()) return "" to defaultPort
+        // Bracketed IPv6 literal: [2606:4700:4700::1111] or [2606:4700:4700::1111]:8443
+        if (trimmed.startsWith("[")) {
+            val endBracket = trimmed.indexOf(']')
+            if (endBracket > 1) {
+                val ipv6 = trimmed.substring(1, endBracket)
+                val portPart = trimmed.substring(endBracket + 1).removePrefix(":")
+                val parsedPort = portPart.toIntOrNull()?.takeIf { it in 1..65535 } ?: defaultPort
+                return ipv6 to parsedPort
+            }
+        }
+        // Raw IPv6 address (contains 2+ colons without brackets)
+        if (trimmed.count { it == ':' } >= 2) {
+            return trimmed to defaultPort
+        }
+        // Hostname or IPv4 with optional :port
+        val colonIdx = trimmed.lastIndexOf(':')
+        if (colonIdx > 0) {
+            val parsedPort = trimmed.substring(colonIdx + 1).toIntOrNull()?.takeIf { it in 1..65535 }
+            if (parsedPort != null) {
+                return trimmed.substring(0, colonIdx) to parsedPort
+            }
+        }
+        return trimmed to defaultPort
     }
 
     /**
@@ -399,13 +518,9 @@ class ProNetworkDiagnosticsEngine(
      */
     suspend fun inspectTlsAndHttp(hostInput: String, port: Int = 443): TlsInspectionResult =
         withContext(Dispatchers.IO) {
-            val cleanHost = hostInput.trim()
-                .removePrefix("https://")
-                .removePrefix("http://")
-                .substringBefore("/")
-                .substringBefore(":")
+            val (cleanHost, effectivePort) = parseHostAndPort(hostInput, port.coerceIn(1, 65535))
             if (cleanHost.isBlank()) {
-                return@withContext TlsInspectionResult(hostInput, port, error = "Invalid host")
+                return@withContext TlsInspectionResult(hostInput, effectivePort, error = "Invalid host")
             }
 
             runCatching {
@@ -413,9 +528,12 @@ class ProNetworkDiagnosticsEngine(
                 val sslSocket = factory.createSocket() as SSLSocket
                 sslSocket.use { sock ->
                     val params = sock.sslParameters
-                    runCatching { params.serverNames = listOf(SNIHostName(cleanHost)) }
+                    val isIpLiteral = cleanHost.matches(Regex("""^\d{1,3}(\.\d{1,3}){3}$""")) || cleanHost.contains(":")
+                    if (!isIpLiteral) {
+                        runCatching { params.serverNames = listOf(SNIHostName(cleanHost)) }
+                    }
                     sock.sslParameters = params
-                    sock.connect(InetSocketAddress(cleanHost, port.coerceIn(1, 65535)), 5_000)
+                    sock.connect(InetSocketAddress(cleanHost, effectivePort), 5_000)
                     sock.soTimeout = 5_000
                     sock.startHandshake()
 
@@ -423,7 +541,7 @@ class ProNetworkDiagnosticsEngine(
                     val protocol = session.protocol.orEmpty()
                     val cipher = session.cipherSuite.orEmpty()
                     val cert = session.peerCertificates.firstOrNull() as? X509Certificate
-                        ?: return@runCatching TlsInspectionResult(cleanHost, port, error = "No X.509 peer certificate")
+                        ?: return@runCatching TlsInspectionResult(cleanHost, effectivePort, error = "No X.509 peer certificate")
 
                     val subjectCn = extractCn(cert.subjectX500Principal.name)
                     val issuerCn = extractCn(cert.issuerX500Principal.name)
@@ -441,7 +559,8 @@ class ProNetworkDiagnosticsEngine(
                     val nowMs = System.currentTimeMillis()
                     val validFrom = cert.notBefore.time
                     val validUntil = cert.notAfter.time
-                    val daysLeft = (validUntil - nowMs) / 86_400_000L
+                    val isExpired = validUntil < nowMs
+                    val daysLeft = Math.floorDiv(validUntil - nowMs, 86_400_000L)
 
                     // Lightweight HTTPS HEAD to inspect HTTP security headers
                     var httpCode: Int? = null
@@ -450,7 +569,8 @@ class ProNetworkDiagnosticsEngine(
                     var hasCsp = false
                     var hasXfo = false
                     runCatching {
-                        val url = if (port == 443) "https://$cleanHost/" else "https://$cleanHost:$port/"
+                        val urlHost = if (cleanHost.contains(":")) "[$cleanHost]" else cleanHost
+                        val url = if (effectivePort == 443) "https://$urlHost/" else "https://$urlHost:$effectivePort/"
                         val conn = (URL(url).openConnection() as HttpsURLConnection).apply {
                             requestMethod = "HEAD"
                             instanceFollowRedirects = false
@@ -479,7 +599,7 @@ class ProNetworkDiagnosticsEngine(
 
                     TlsInspectionResult(
                         host = cleanHost,
-                        port = port,
+                        port = effectivePort,
                         tlsProtocol = protocol,
                         cipherSuite = cipher,
                         subjectCn = subjectCn,
@@ -489,8 +609,8 @@ class ProNetworkDiagnosticsEngine(
                         validFromMs = validFrom,
                         validUntilMs = validUntil,
                         daysUntilExpiry = daysLeft,
-                        isExpired = daysLeft < 0L,
-                        isExpiringSoon = daysLeft in 0L..29L,
+                        isExpired = isExpired,
+                        isExpiringSoon = !isExpired && daysLeft in 0L..29L,
                         httpStatusCode = httpCode,
                         serverHeader = serverHdr,
                         hasHsts = hasHsts,
@@ -501,12 +621,18 @@ class ProNetworkDiagnosticsEngine(
                     )
                 }
             }.getOrElse { ex ->
-                TlsInspectionResult(cleanHost, port, error = ex.message ?: "TLS handshake failed")
+                TlsInspectionResult(cleanHost, effectivePort, error = ex.message ?: "TLS handshake failed")
             }
         }
 
-    private fun extractCn(dn: String): String =
-        Regex("""CN=([^,]+)""", RegexOption.IGNORE_CASE).find(dn)?.groupValues?.get(1)?.trim() ?: dn
+    private fun extractCn(dn: String): String {
+        val cn = Regex("""(?:^|,\s*)CN=((?:\\,|[^,])+)""", RegexOption.IGNORE_CASE)
+            .find(dn)?.groupValues?.get(1)?.replace("\\,", ",")?.trim()
+        if (!cn.isNullOrBlank()) return cn
+        val org = Regex("""(?:^|,\s*)O=((?:\\,|[^,])+)""", RegexOption.IGNORE_CASE)
+            .find(dn)?.groupValues?.get(1)?.replace("\\,", ",")?.trim()
+        return org ?: dn
+    }
 
     /**
      * Comprehensive WAN / CGNAT / Double-NAT / IPv6 / Private DNS / Captive Portal Audit.
@@ -570,12 +696,13 @@ class ProNetworkDiagnosticsEngine(
         val publicIp = pubInfo.ip
 
         val cgnat = ProDiagnosticsParser.isCgnatIpv4(localIpv4) || earlyHops.any { it.isCgnat }
-        val privateHopCount = earlyHops.count { it.isPrivate }
+        val privateHopCount = earlyHops.filter { it.isPrivate }.mapNotNull { it.ip }.distinct().size
         val doubleNat = privateHopCount >= 2
 
         val verdict = when {
             activeNet == null -> NatVerdict.OFFLINE
             isCaptive -> NatVerdict.CAPTIVE_PORTAL
+            !isValidated && publicIp.isBlank() && !ipv6Reachable -> NatVerdict.OFFLINE
             cgnat -> NatVerdict.CGNAT_DETECTED
             doubleNat -> NatVerdict.DOUBLE_NAT_DETECTED
             localIpv4.isNotBlank() && localIpv4 == publicIp -> NatVerdict.DIRECT_PUBLIC
@@ -601,8 +728,8 @@ class ProNetworkDiagnosticsEngine(
     }
 
     /**
-     * Scans the local gateway router for exposed legacy/risky ports (Telnet, FTP, SMB, UPnP, TR-069, WinBox, SNMP)
-     * and combines with Wi-Fi security & WPS status into a 0–100 Router Security Audit.
+     * Scans the local gateway router for exposed legacy/risky TCP ports (Telnet, FTP, SMB, UPnP HTTP, TR-069, WinBox)
+     * plus real UDP probes for SSDP/UPnP (UDP 1900) and SNMPv1 (UDP 161), combined with Wi-Fi security & WPS status.
      */
     suspend fun auditRouterSecurity(
         gatewayIp: String,
@@ -610,10 +737,10 @@ class ProNetworkDiagnosticsEngine(
         hasWps: Boolean
     ): RouterSecurityAudit = withContext(Dispatchers.IO) {
         val target = gatewayIp.trim()
-        val riskyPorts = listOf(21, 22, 23, 53, 80, 161, 443, 445, 1900, 5000, 7547, 8291, 49152)
+        val tcpRiskyPorts = listOf(21, 22, 23, 53, 80, 443, 445, 5000, 7547, 8291, 49152)
         val openPorts = if (target.isNotBlank()) {
             coroutineScope {
-                riskyPorts.map { port ->
+                val tcpTasks = tcpRiskyPorts.map { port ->
                     async {
                         val open = runCatching {
                             Socket().use { s ->
@@ -623,7 +750,10 @@ class ProNetworkDiagnosticsEngine(
                         }.getOrDefault(false)
                         if (open) port else null
                     }
-                }.awaitAll().filterNotNull()
+                }
+                val udpUpnpTask = async { if (probeUdpSsdp(target, 1900)) 1900 else null }
+                val udpSnmpTask = async { if (probeUdpSnmp(target, 161)) 161 else null }
+                (tcpTasks.awaitAll() + listOf(udpUpnpTask.await(), udpSnmpTask.await())).filterNotNull()
             }
         } else {
             emptyList()
@@ -635,6 +765,59 @@ class ProNetworkDiagnosticsEngine(
             hasWps = hasWps
         )
     }
+
+    /**
+     * Sends a unicast UDP SSDP M-SEARCH probe to check whether UPnP is responding on [target]:[port].
+     */
+    internal fun probeUdpSsdp(target: String, port: Int = 1900, timeoutMs: Int = 450): Boolean = runCatching {
+        val msg = "M-SEARCH * HTTP/1.1\r\n" +
+            "HOST: $target:$port\r\n" +
+            "MAN: \"ssdp:discover\"\r\n" +
+            "MX: 1\r\n" +
+            "ST: upnp:rootdevice\r\n\r\n"
+        val reqBytes = msg.toByteArray(Charsets.US_ASCII)
+        DatagramSocket().use { sock ->
+            sock.soTimeout = timeoutMs
+            val addr = InetAddress.getByName(target)
+            sock.send(DatagramPacket(reqBytes, reqBytes.size, addr, port))
+            val recvBuf = ByteArray(1024)
+            val resp = DatagramPacket(recvBuf, recvBuf.size)
+            sock.receive(resp)
+            val text = String(resp.data, 0, resp.length, Charsets.UTF_8)
+            text.contains("HTTP/1.", ignoreCase = true) ||
+                text.contains("LOCATION:", ignoreCase = true) ||
+                text.contains("USN:", ignoreCase = true)
+        }
+    }.getOrDefault(false)
+
+    /**
+     * Sends a minimal RFC 1157 SNMPv1 GetRequest (community "public", OID 1.3.6.1.2.1.1.1.0 sysDescr.0)
+     * to check whether UDP SNMP is exposed on [target]:[port].
+     */
+    internal fun probeUdpSnmp(target: String, port: Int = 161, timeoutMs: Int = 450): Boolean = runCatching {
+        val snmpGetSysDescr = byteArrayOf(
+            0x30, 0x29, // SEQUENCE (41 bytes)
+            0x02, 0x01, 0x00, // version: v1 (0)
+            0x04, 0x06, 0x70, 0x75, 0x62, 0x6C, 0x69, 0x63, // community: "public"
+            0xA0.toByte(), 0x1C, // GetRequest-PDU (28 bytes)
+            0x02, 0x04, 0x00, 0x00, 0x00, 0x01, // request-id: 1
+            0x02, 0x01, 0x00, // error-status: 0
+            0x02, 0x01, 0x00, // error-index: 0
+            0x30, 0x0E, // VarBindList (14 bytes)
+            0x30, 0x0C, // VarBind (12 bytes)
+            0x06, 0x08, 0x2B, 0x06, 0x01, 0x02, 0x01, 0x01, 0x01, 0x00, // OID 1.3.6.1.2.1.1.1.0
+            0x05, 0x00 // NULL
+        )
+        DatagramSocket().use { sock ->
+            sock.soTimeout = timeoutMs
+            val addr = InetAddress.getByName(target)
+            sock.send(DatagramPacket(snmpGetSysDescr, snmpGetSysDescr.size, addr, port))
+            val recvBuf = ByteArray(512)
+            val resp = DatagramPacket(recvBuf, recvBuf.size)
+            sock.receive(resp)
+            resp.length >= 10 && resp.data[0] == 0x30.toByte()
+        }
+    }.getOrDefault(false)
 
     /**
      * Built-in Local LAN TCP Throughput Benchmark (Mini-iPerf Client):
@@ -661,7 +844,7 @@ class ProNetworkDiagnosticsEngine(
         val startNs = System.nanoTime()
         val deadlineMs = System.currentTimeMillis() + safeDuration * 1_000L
         val payload = Random.nextBytes(65_536)
-        var firstError: String? = null
+        val firstError = AtomicReference<String?>(null)
 
         coroutineScope {
             val monitorJob = launch(Dispatchers.IO) {
@@ -711,12 +894,13 @@ class ProNetworkDiagnosticsEngine(
                             out.flush()
                         }
                     }.onFailure { ex ->
-                        if (firstError == null) firstError = ex.message ?: "Connection refused"
+                        if (ex is CancellationException) throw ex
+                        firstError.compareAndSet(null, ex.message ?: "Connection refused")
                     }
                 }
             }
             workers.forEach { it.join() }
-            monitorJob.cancel()
+            monitorJob.cancelAndJoin()
         }
 
         val elapsed = ((System.nanoTime() - startNs) / 1_000_000_000.0).coerceAtLeast(0.1)
@@ -733,7 +917,7 @@ class ProNetworkDiagnosticsEngine(
             elapsedSec = elapsed,
             samplesMbps = samples.toList(),
             isRunning = false,
-            error = if (bytes == 0L) firstError ?: "No data transferred" else null
+            error = if (bytes == 0L) firstError.get() ?: "No data transferred" else null
         )
         onProgress(finalResult)
         finalResult
@@ -752,11 +936,12 @@ class ProNetworkDiagnosticsEngine(
         val safePort = port.coerceIn(1024, 65535)
         val totalBytes = AtomicLong(0L)
         val samples = Collections.synchronizedList(mutableListOf<Double>())
-        var peerIp = "Listening :$safePort"
-        var firstDataNs = 0L
+        val peerIpRef = AtomicReference("Listening :$safePort")
+        val firstDataNs = AtomicLong(0L)
+        val peakStreams = AtomicInteger(1)
         val deadlineMs = System.currentTimeMillis() + listenDurationSec.coerceIn(3, 60) * 1_000L
 
-        runCatching {
+        try {
             ServerSocket().use { server ->
                 server.reuseAddress = true
                 server.bind(InetSocketAddress(safePort))
@@ -777,12 +962,13 @@ class ProNetworkDiagnosticsEngine(
                             prevBytes = curBytes
                             prevNs = nowNs
 
-                            val elapsed = if (firstDataNs > 0L) ((nowNs - firstDataNs) / 1_000_000_000.0).coerceAtLeast(0.1) else 0.0
+                            val startData = firstDataNs.get()
+                            val elapsed = if (startData > 0L) ((nowNs - startData) / 1_000_000_000.0).coerceAtLeast(0.1) else 0.0
                             val avgMbps = if (elapsed > 0.0) (curBytes * 8.0 / 1_000_000.0) / elapsed else 0.0
                             onProgress(
                                 LanBenchmarkResult(
                                     isServer = true,
-                                    peerAddress = peerIp,
+                                    peerAddress = peerIpRef.get(),
                                     port = safePort,
                                     streams = activeClients.size.coerceAtLeast(1),
                                     throughputMbps = avgMbps,
@@ -797,40 +983,51 @@ class ProNetworkDiagnosticsEngine(
                     }
 
                     val clientJobs = mutableListOf<kotlinx.coroutines.Job>()
-                    while (isActive && System.currentTimeMillis() < deadlineMs) {
-                        val client = runCatching { server.accept() }.getOrNull() ?: continue
-                        activeClients += client
-                        peerIp = client.inetAddress?.hostAddress ?: peerIp
-                        if (firstDataNs == 0L) firstDataNs = System.nanoTime()
-                        clientJobs += launch(Dispatchers.IO) {
-                            val buf = ByteArray(65_536)
-                            runCatching {
-                                client.use { sock ->
-                                    sock.soTimeout = 2_000
-                                    val inp = sock.getInputStream()
-                                    while (isActive && System.currentTimeMillis() < deadlineMs) {
-                                        val n = inp.read(buf)
-                                        if (n <= 0) break
-                                        totalBytes.addAndGet(n.toLong())
+                    try {
+                        while (isActive && System.currentTimeMillis() < deadlineMs) {
+                            val client = runCatching { server.accept() }.getOrNull() ?: continue
+                            activeClients += client
+                            val curActive = activeClients.size
+                            peakStreams.updateAndGet { maxOf(it, curActive) }
+                            client.inetAddress?.hostAddress?.let { peerIpRef.set(it) }
+                            firstDataNs.compareAndSet(0L, System.nanoTime())
+                            clientJobs += launch(Dispatchers.IO) {
+                                val buf = ByteArray(65_536)
+                                try {
+                                    client.use { sock ->
+                                        sock.soTimeout = 2_000
+                                        val inp = sock.getInputStream()
+                                        while (isActive && System.currentTimeMillis() < deadlineMs) {
+                                            val n = inp.read(buf)
+                                            if (n <= 0) break
+                                            totalBytes.addAndGet(n.toLong())
+                                        }
                                     }
+                                } catch (ce: CancellationException) {
+                                    throw ce
+                                } catch (_: Exception) {
+                                    // Peer closed or timed out
+                                } finally {
+                                    activeClients.remove(client)
                                 }
                             }
-                            activeClients.remove(client)
                         }
+                    } finally {
+                        activeClients.toList().forEach { runCatching { it.close() } }
+                        clientJobs.forEach { it.cancel() }
+                        monitorJob.cancelAndJoin()
                     }
-                    activeClients.toList().forEach { runCatching { it.close() } }
-                    clientJobs.forEach { it.cancel() }
-                    monitorJob.cancel()
                 }
             }
-            val elapsed = if (firstDataNs > 0L) ((System.nanoTime() - firstDataNs) / 1_000_000_000.0).coerceAtLeast(0.1) else 0.0
+            val startData = firstDataNs.get()
+            val elapsed = if (startData > 0L) ((System.nanoTime() - startData) / 1_000_000_000.0).coerceAtLeast(0.1) else 0.0
             val bytes = totalBytes.get()
             val avgMbps = if (elapsed > 0.0) (bytes * 8.0 / 1_000_000.0) / elapsed else 0.0
             val res = LanBenchmarkResult(
                 isServer = true,
-                peerAddress = peerIp,
+                peerAddress = peerIpRef.get(),
                 port = safePort,
-                streams = 1,
+                streams = peakStreams.get(),
                 throughputMbps = avgMbps,
                 peakMbps = maxOf(avgMbps, samples.maxOrNull() ?: 0.0),
                 totalBytes = bytes,
@@ -840,45 +1037,66 @@ class ProNetworkDiagnosticsEngine(
             )
             onProgress(res)
             res
-        }.getOrElse { ex ->
-            LanBenchmarkResult(true, peerIp, safePort, 1, 0.0, 0.0, 0L, 0.0, isRunning = false, error = ex.message ?: "Bind error")
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (ex: Exception) {
+            LanBenchmarkResult(true, peerIpRef.get(), safePort, 1, 0.0, 0.0, 0L, 0.0, isRunning = false, error = ex.message ?: "Bind error")
         }
     }
 
     /**
-     * Keyless RDAP / WHOIS lookup for domains (`example.com`) and IPv4/IPv6 addresses (`1.1.1.1`).
+     * Sanitizes an RDAP query (strips URL scheme, path, `:port`, and IPv6 `[...]` brackets)
+     * and classifies it strictly as `"IP"` (IPv4 or IPv6) or `"DOMAIN"`.
+     */
+    internal fun normalizeRdapQuery(queryInput: String): Pair<String, String> {
+        val (host, _) = parseHostAndPort(queryInput.trim().substringBefore(" "), defaultPort = 443)
+        val clean = host.trim().trimEnd('.')
+        val isIpv4 = clean.matches(Regex("""^\d{1,3}(\.\d{1,3}){3}$"""))
+        val isIpv6 = clean.count { it == ':' } >= 2 && clean.matches(Regex("""^[0-9a-fA-F:.]+$"""))
+        val type = if (isIpv4 || isIpv6) "IP" else "DOMAIN"
+        return clean to type
+    }
+
+    /**
+     * Keyless RDAP / WHOIS lookup for domains (`example.com`) and IPv4/IPv6 addresses (`1.1.1.1`, `2606:4700:4700::1111`).
      */
     suspend fun lookupRdap(queryInput: String): RdapLookupResult = withContext(Dispatchers.IO) {
-        val clean = queryInput.trim()
-            .removePrefix("https://")
-            .removePrefix("http://")
-            .substringBefore("/")
-            .substringBefore(" ")
+        val (clean, type) = normalizeRdapQuery(queryInput)
         if (clean.isBlank()) {
             return@withContext RdapLookupResult(queryInput, "DOMAIN", error = "Enter a domain or IP address")
         }
-        val isIp = clean.matches(Regex("""^\d{1,3}(\.\d{1,3}){3}$""")) || clean.contains(":")
-        val type = if (isIp) "IP" else "DOMAIN"
-        val endpoint = if (isIp) "https://rdap.org/ip/$clean" else "https://rdap.org/domain/$clean"
+        val pathSegment = if (type == "IP") clean else URLEncoder.encode(clean, "UTF-8")
+        var currentUrl = if (type == "IP") "https://rdap.org/ip/$pathSegment" else "https://rdap.org/domain/$pathSegment"
 
         runCatching {
-            val conn = (URL(endpoint).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                instanceFollowRedirects = true
-                connectTimeout = 6_000
-                readTimeout = 6_000
-                setRequestProperty("Accept", "application/rdap+json, application/json")
-                setRequestProperty("User-Agent", "WiCellLog/2.0")
-            }
-            try {
-                if (conn.responseCode !in 200..299) {
-                    return@runCatching RdapLookupResult(clean, type, error = "RDAP HTTP ${conn.responseCode}")
+            // Follow up to 5 HTTP redirects manually (handles cross-host / scheme redirects reliably)
+            for (hop in 0..5) {
+                val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    instanceFollowRedirects = false
+                    connectTimeout = 6_000
+                    readTimeout = 6_000
+                    setRequestProperty("Accept", "application/rdap+json, application/json")
+                    setRequestProperty("User-Agent", "WiCellLog/2.0")
                 }
-                val body = conn.inputStream.bufferedReader().use { it.readText() }
-                ProDiagnosticsParser.parseRdapJson(clean, type, body)
-            } finally {
-                conn.disconnect()
+                try {
+                    val code = conn.responseCode
+                    if (code in listOf(301, 302, 303, 307, 308)) {
+                        val location = conn.getHeaderField("Location")
+                            ?: return@runCatching RdapLookupResult(clean, type, error = "RDAP redirect missing Location")
+                        currentUrl = URL(URL(currentUrl), location).toString()
+                        continue
+                    }
+                    if (code !in 200..299) {
+                        return@runCatching RdapLookupResult(clean, type, error = "RDAP HTTP $code")
+                    }
+                    val body = conn.inputStream.bufferedReader().use { it.readText() }
+                    return@runCatching ProDiagnosticsParser.parseRdapJson(clean, type, body)
+                } finally {
+                    conn.disconnect()
+                }
             }
+            RdapLookupResult(clean, type, error = "Too many RDAP redirects")
         }.getOrElse { ex ->
             RdapLookupResult(clean, type, error = ex.message ?: "RDAP lookup failed")
         }

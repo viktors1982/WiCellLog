@@ -31,12 +31,22 @@ object WifiIeDecoder {
     )
 
     /**
-     * Returns true if [channel] in 5 GHz belongs to DFS radar-sharing bands
-     * (UNII-2A: 52–64, UNII-2C Extended: 100–144).
+     * Returns true if [channel] (or the wide 160 MHz channel span around [centerChannel])
+     * in 5 GHz overlaps DFS radar-sharing bands (UNII-2A: 52–64, UNII-2C Extended: 100–144).
      */
-    fun is5GhzDfsChannel(band: WifiBand, channel: Int): Boolean {
+    fun is5GhzDfsChannel(
+        band: WifiBand,
+        channel: Int,
+        channelWidthMhz: Int = 20,
+        centerChannel: Int = channel
+    ): Boolean {
         if (band != WifiBand.BAND_5_GHZ) return false
-        return channel in 52..64 || channel in 100..144
+        if (channel in 52..64 || channel in 100..144) return true
+        // 5 GHz 160 MHz channel 50 spans ch 36..64 (UNII-1 + UNII-2A DFS) even if primary ch is 36..48
+        if (channelWidthMhz >= 160 && (centerChannel == 50 || centerChannel == 114 || channel in 36..64)) {
+            return true
+        }
+        return false
     }
 
     /**
@@ -46,7 +56,9 @@ object WifiIeDecoder {
         elements: List<RawInformationElement>,
         capabilities: String,
         band: WifiBand,
-        channel: Int
+        channel: Int,
+        channelWidthMhz: Int = 20,
+        centerChannel: Int = channel
     ): RoamingAndSpectrumFlags {
         val capsUpper = capabilities.uppercase()
         var has11k = false
@@ -89,7 +101,7 @@ object WifiIeDecoder {
             supports80211v = has11v,
             supports80211r = has11r,
             supportsPmf = hasPmf,
-            isDfsChannel = is5GhzDfsChannel(band, channel)
+            isDfsChannel = is5GhzDfsChannel(band, channel, channelWidthMhz, centerChannel)
         )
     }
 

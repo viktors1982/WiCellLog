@@ -108,7 +108,7 @@ object CellTowerTriangulator {
             sin(brng) * sin(angularDist) * cos(lat1),
             cos(angularDist) - sin(lat1) * sin(lat2)
         )
-        val normLon = ((Math.toDegrees(lon2) + 540.0) % 360.0) - 180.0
+        val normLon = (((Math.toDegrees(lon2) % 360.0) + 540.0) % 360.0) - 180.0
         return Math.toDegrees(lat2) to normLon
     }
 

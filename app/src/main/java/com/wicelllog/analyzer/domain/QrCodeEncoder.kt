@@ -453,16 +453,93 @@ object QrCodeEncoder {
             }
         }
 
-        // Rule 4: Dark/light balance deviation from 50%
+        // Rule 3: Finder-like 1:1:3:1:1 patterns preceded or followed by 4 light modules (+40 each)
+        // Crucial so camera detectors never lock onto false finder patterns inside the data area.
+        for (y in 0 until n) {
+            val hist = IntArray(7)
+            var runColor = false
+            var runLen = 0
+            for (x in 0 until n) {
+                if (m[y][x] == runColor) {
+                    runLen++
+                } else {
+                    finderPenaltyAddHistory(runLen, hist, n)
+                    if (!runColor) {
+                        penalty += finderPenaltyCountPatterns(hist) * 40
+                    }
+                    runColor = m[y][x]
+                    runLen = 1
+                }
+            }
+            penalty += finderPenaltyTerminateAndCount(runColor, runLen, hist, n) * 40
+        }
+        for (x in 0 until n) {
+            val hist = IntArray(7)
+            var runColor = false
+            var runLen = 0
+            for (y in 0 until n) {
+                if (m[y][x] == runColor) {
+                    runLen++
+                } else {
+                    finderPenaltyAddHistory(runLen, hist, n)
+                    if (!runColor) {
+                        penalty += finderPenaltyCountPatterns(hist) * 40
+                    }
+                    runColor = m[y][x]
+                    runLen = 1
+                }
+            }
+            penalty += finderPenaltyTerminateAndCount(runColor, runLen, hist, n) * 40
+        }
+
+        // Rule 4: Dark/light balance deviation from 50% (exact ISO/IEC 18004 step calculation)
         var darkCount = 0
         for (y in 0 until n) {
             for (x in 0 until n) {
                 if (m[y][x]) darkCount++
             }
         }
-        val pct = (darkCount * 100) / (n * n)
-        penalty += (abs(pct - 50) / 5) * 10
+        val total = n * n
+        val k = ((abs(darkCount * 20 - total * 10) + total - 1) / total) - 1
+        penalty += k.coerceAtLeast(0) * 10
 
         return penalty
+    }
+
+    private fun finderPenaltyAddHistory(currentRunLen: Int, runHistory: IntArray, n: Int) {
+        var len = currentRunLen
+        if (runHistory[0] == 0) len += n // Treat implicit quiet-zone light border before row/col start
+        System.arraycopy(runHistory, 0, runHistory, 1, runHistory.size - 1)
+        runHistory[0] = len
+    }
+
+    private fun finderPenaltyCountPatterns(runHistory: IntArray): Int {
+        val unit = runHistory[1]
+        if (unit <= 0) return 0
+        val core = runHistory[2] == unit &&
+            runHistory[3] == unit * 3 &&
+            runHistory[4] == unit &&
+            runHistory[5] == unit
+        if (!core) return 0
+        var count = 0
+        if (runHistory[0] >= unit * 4 && runHistory[6] >= unit) count++
+        if (runHistory[6] >= unit * 4 && runHistory[0] >= unit) count++
+        return count
+    }
+
+    private fun finderPenaltyTerminateAndCount(
+        currentRunColor: Boolean,
+        currentRunLen: Int,
+        runHistory: IntArray,
+        n: Int
+    ): Int {
+        var len = currentRunLen
+        if (currentRunColor) {
+            finderPenaltyAddHistory(len, runHistory, n)
+            len = 0
+        }
+        len += n // Treat implicit quiet-zone light border after row/col end
+        finderPenaltyAddHistory(len, runHistory, n)
+        return finderPenaltyCountPatterns(runHistory)
     }
 }

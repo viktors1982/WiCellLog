@@ -374,7 +374,7 @@ fun SpeedAndLanBenchTab(viewModel: MainViewModel) {
                 if (wifi.ipAddress.isNotBlank()) {
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Local IP: ${wifi.ipAddress}:$iperfPort",
+                        text = stringResource(R.string.tools_iperf_local_ip, wifi.ipAddress, iperfPort),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -617,8 +617,8 @@ fun SecurityAuditToolsTab(viewModel: MainViewModel) {
                 routerAudit?.let { audit ->
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MetricPill("Gateway", audit.gatewayIp.ifBlank { "—" }, WifiCyan, Modifier.weight(1f))
-                        MetricPill("Score", "${audit.score}/100", if (audit.score >= 75) SignalExcellent else SignalFair, Modifier.weight(1f))
+                        MetricPill(stringResource(R.string.tools_router_gateway_label), audit.gatewayIp.ifBlank { "—" }, WifiCyan, Modifier.weight(1f))
+                        MetricPill(stringResource(R.string.tools_router_score_label), "${audit.score}/100", if (audit.score >= 75) SignalExcellent else SignalFair, Modifier.weight(1f))
                     }
                     Spacer(Modifier.height(6.dp))
                     if (audit.findings.isEmpty()) {
@@ -670,13 +670,28 @@ fun SecurityAuditToolsTab(viewModel: MainViewModel) {
                     )
                     Spacer(Modifier.height(6.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MetricPill("IPv6", if (rep.hasIpv6Reachability) "OK" else "No", if (rep.hasIpv6Reachability) SignalExcellent else SignalFair, Modifier.weight(1f))
-                        MetricPill("Private DNS", if (rep.isPrivateDnsActive) "ON" else "OFF", if (rep.isPrivateDnsActive) SignalExcellent else MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
-                        MetricPill("VPN", if (rep.isVpnActive) "Active" else "Off", WifiCyan, Modifier.weight(1f))
+                        MetricPill(
+                            label = "IPv6",
+                            value = if (rep.hasIpv6Reachability) stringResource(R.string.tools_nat_yes) else stringResource(R.string.tools_nat_no),
+                            accent = if (rep.hasIpv6Reachability) SignalExcellent else SignalFair,
+                            modifier = Modifier.weight(1f)
+                        )
+                        MetricPill(
+                            label = "Private DNS",
+                            value = if (rep.isPrivateDnsActive) stringResource(R.string.tools_nat_on) else stringResource(R.string.tools_nat_off),
+                            accent = if (rep.isPrivateDnsActive) SignalExcellent else MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.weight(1f)
+                        )
+                        MetricPill(
+                            label = "VPN",
+                            value = if (rep.isVpnActive) stringResource(R.string.tools_nat_vpn_active) else stringResource(R.string.tools_nat_vpn_off),
+                            accent = WifiCyan,
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "LAN: ${rep.localIpv4.ifBlank { "—" }} • WAN: ${rep.publicIpv4.ifBlank { "—" }} • DNS: ${rep.privateDnsServer.ifBlank { "Auto" }}",
+                        text = "LAN: ${rep.localIpv4.ifBlank { "—" }} • WAN: ${rep.publicIpv4.ifBlank { "—" }} • DNS: ${rep.privateDnsServer.ifBlank { stringResource(R.string.tools_nat_auto) }}",
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -715,18 +730,18 @@ fun SecurityAuditToolsTab(viewModel: MainViewModel) {
                         Text(res.error, color = SignalCritical, style = MaterialTheme.typography.bodySmall)
                     } else {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            MetricPill("Protocol", res.tlsProtocol, SignalExcellent, Modifier.weight(1f))
+                            MetricPill(stringResource(R.string.tools_tls_protocol_label), res.tlsProtocol, SignalExcellent, Modifier.weight(1f))
                             val daysInt = res.daysUntilExpiry.toInt().coerceAtLeast(0)
                             MetricPill(
-                                label = "Expiry",
+                                label = stringResource(R.string.tools_tls_expiry_label),
                                 value = if (res.isExpired) stringResource(R.string.tools_tls_expired) else pluralStringResource(R.plurals.tools_tls_expiry_fmt, daysInt, daysInt),
                                 accent = if (res.isExpired || res.isExpiringSoon) SignalCritical else SignalExcellent,
                                 modifier = Modifier.weight(1f)
                             )
                         }
                         Spacer(Modifier.height(6.dp))
-                        Text("CN: ${res.subjectCn} • Issuer: ${res.issuerCn}", style = MaterialTheme.typography.bodySmall)
-                        Text("Cipher: ${res.cipherSuite}", style = MaterialTheme.typography.labelSmall, color = WifiCyan)
+                        Text(stringResource(R.string.tools_tls_cn_issuer, res.subjectCn, res.issuerCn), style = MaterialTheme.typography.bodySmall)
+                        Text(stringResource(R.string.tools_tls_cipher, res.cipherSuite), style = MaterialTheme.typography.labelSmall, color = WifiCyan)
                         Spacer(Modifier.height(4.dp))
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             HeaderChip("HSTS", res.hasHsts)
@@ -804,16 +819,16 @@ fun RdapWhoisCard(viewModel: MainViewModel) {
                     Text("${res.queryType}: ${res.nameOrOrg}", style = MaterialTheme.typography.titleSmall, color = SignalExcellent)
                 }
                 val meta = listOfNotNull(
-                    res.handle.takeIf { it.isNotBlank() }?.let { "Handle: $it" },
+                    res.handle.takeIf { it.isNotBlank() }?.let { stringResource(R.string.tools_rdap_handle, it) },
                     res.cidrBlock.takeIf { it.isNotBlank() }?.let { "CIDR: $it" },
-                    res.country.takeIf { it.isNotBlank() }?.let { "Country: $it" }
+                    res.country.takeIf { it.isNotBlank() }?.let { stringResource(R.string.tools_rdap_country, it) }
                 ).joinToString(" • ")
                 if (meta.isNotBlank()) {
                     Text(meta, style = MaterialTheme.typography.bodySmall, color = WifiCyan)
                 }
                 if (res.createdDate.isNotBlank() || res.expiresDate.isNotBlank()) {
                     Text(
-                        text = "Reg: ${res.createdDate.ifBlank { "—" }} • Exp: ${res.expiresDate.ifBlank { "—" }}",
+                        text = stringResource(R.string.tools_rdap_dates, res.createdDate.ifBlank { "—" }, res.expiresDate.ifBlank { "—" }),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

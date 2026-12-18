@@ -129,6 +129,7 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.sqlite.jdbc)
+    testImplementation(libs.zxing.core)
 
     debugImplementation(libs.androidx.compose.ui.tooling)
 }

@@ -2,12 +2,14 @@ package com.wicelllog.analyzer.domain
 
 import com.wicelllog.analyzer.data.local.RfSampleEntity
 import com.wicelllog.analyzer.data.model.ActivityKind
+import com.wicelllog.analyzer.data.model.BufferbloatResult
 import com.wicelllog.analyzer.data.model.CellBandInfo
 import com.wicelllog.analyzer.data.model.CellGeneration
 import com.wicelllog.analyzer.data.model.CellTowerSnapshot
 import com.wicelllog.analyzer.data.model.DeviceGeoPoint
 import com.wicelllog.analyzer.data.model.NeighborCellSnapshot
 import com.wicelllog.analyzer.data.model.SignalGrade
+import com.wicelllog.analyzer.data.model.SpeedTestPhase
 import com.wicelllog.analyzer.data.model.WifiBand
 import com.wicelllog.analyzer.data.model.WifiConnectionInfo
 import com.wicelllog.analyzer.data.model.WifiScanAp
@@ -39,6 +41,7 @@ class RfEngineeringAndMapTest {
         assertNull(RfEngineeringCalculator.lteEciFromEnbSector(-1L, 0))
         assertNull(RfEngineeringCalculator.lteEciFromEnbSector(100L, 256))
         assertNull(RfEngineeringCalculator.computePathLossAndFresnel(0.0, 3500.0))
+        assertNull(RfEngineeringCalculator.computePathLossAndFresnel(1.0, 3500.0, txPowerDbm = Double.NaN))
 
         // FSPL at 1 km & 2400 MHz: 20*log10(1) + 20*log10(2400) + 32.44 ≈ 100.04 dB
         val pl = RfEngineeringCalculator.computePathLossAndFresnel(1.0, 2400.0)
@@ -82,6 +85,21 @@ class RfEngineeringAndMapTest {
         assertEquals(4, readiness.size)
         assertTrue(readiness.first { it.kind == ActivityKind.STREAMING_4K }.score >= 85)
         assertTrue(readiness.first { it.kind == ActivityKind.ONLINE_GAMING }.score >= 80)
+
+        // Failed / incomplete bufferbloat results must NOT pollute activity readiness scores
+        val failedBloat = BufferbloatResult(
+            idleMedianMs = 0.0,
+            downloadMbps = 0.0,
+            downloadBloatDeltaMs = 500.0,
+            phase = SpeedTestPhase.FAILED,
+            error = "Offline"
+        )
+        val readinessWithFailedBloat = RfEngineeringCalculator.evaluateActivityReadiness(
+            wifi = goodWifi,
+            cell = cell5g,
+            bufferbloat = failedBloat
+        )
+        assertEquals(readiness, readinessWithFailedBloat)
     }
 
     // --- Feature #41: Sector Cone Polygon & Map Overlay Z-Order ---

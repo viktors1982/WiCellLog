@@ -2,6 +2,8 @@ package com.wicelllog.analyzer.ui.cell
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -37,6 +39,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wicelllog.analyzer.R
 import com.wicelllog.analyzer.domain.RfEngineeringCalculator
@@ -61,8 +66,10 @@ import kotlin.math.roundToInt
  * - 5G / LTE Directional Antenna Alignment Studio (live compass + Peak-Hold RSRP/SINR + Geiger audio)
  * - Offline RF Engineering Calculator (3GPP eNB/gNB <-> Cell ID, ARFCN <-> MHz, FSPL & 1st Fresnel Zone)
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CellAlignAndRfTab(viewModel: MainViewModel) {
+    val lifecycleOwner = LocalLifecycleOwner.current
     val cell by viewModel.servingCell.collectAsStateWithLifecycle()
     val bearing by viewModel.servingTowerBearing.collectAsStateWithLifecycle()
     val compassHeading by viewModel.compassHeading.collectAsStateWithLifecycle()
@@ -73,18 +80,33 @@ fun CellAlignAndRfTab(viewModel: MainViewModel) {
     var peakSinr by remember { mutableStateOf<Int?>(null) }
     var peakHeading by remember { mutableStateOf<Double?>(null) }
 
-    // RF Calculator inputs
+    // RF Calculator inputs (bidirectional ECI/NCI <-> eNB/gNB + Sector)
     var arfcnInput by remember { mutableStateOf("640000") }
     var cellIdInput by remember { mutableStateOf("3160323") }
+    var enbInput by remember { mutableStateOf("12345") }
+    var sectorInput by remember { mutableStateOf("3") }
     var calcModeNr by remember { mutableStateOf(false) }
+    var encodeMode by remember { mutableStateOf(false) }
     var distKmInput by remember { mutableStateOf("2.5") }
     var freqMhzInput by remember { mutableStateOf("3500") }
 
-    DisposableEffect(Unit) {
-        viewModel.startCompass()
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> viewModel.startCompass()
+                Lifecycle.Event.ON_STOP -> viewModel.stopCompass()
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            viewModel.startCompass()
+        }
         onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
             viewModel.stopCompass()
-            if (geigerCellMode) {
+            // Read live StateFlow value rather than stale initial composition capture
+            if (viewModel.isGeigerActive.value && viewModel.geigerCellMode.value) {
                 viewModel.stopGeigerAudio()
             }
         }
@@ -231,6 +253,13 @@ fun CellAlignAndRfTab(viewModel: MainViewModel) {
                 else if (calcModeNr) RfFrequencyDecoder.extractNrGnbAndSector(ciVal)
                 else RfFrequencyDecoder.extractLteEnbAndSector(ciVal)
             }
+            val enbVal = enbInput.trim().toLongOrNull()
+            val secVal = sectorInput.trim().toIntOrNull()
+            val encodedCellId = remember(enbVal, secVal, calcModeNr) {
+                if (enbVal == null || secVal == null) null
+                else if (calcModeNr) RfEngineeringCalculator.nrNciFromGnbSector(enbVal, secVal)
+                else RfEngineeringCalculator.lteEciFromEnbSector(enbVal, secVal)
+            }
 
             val distKm = distKmInput.trim().toDoubleOrNull() ?: 0.0
             val freqMhz = freqMhzInput.trim().toDoubleOrNull() ?: 0.0
@@ -262,26 +291,74 @@ fun CellAlignAndRfTab(viewModel: MainViewModel) {
 
                 Spacer(Modifier.height(10.dp))
 
-                // 2. LTE ECI / 5G NR NCI -> eNB/gNB + Sector
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = !calcModeNr, onClick = { calcModeNr = false }, label = { Text("4G LTE ECI") })
-                    FilterChip(selected = calcModeNr, onClick = { calcModeNr = true }, label = { Text("5G NR NCI") })
+                // 2. Bidirectional LTE ECI <-> eNB+Sector / 5G NR NCI <-> gNB+Local Cell
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    FilterChip(selected = !calcModeNr, onClick = { calcModeNr = false }, label = { Text("4G LTE") })
+                    FilterChip(selected = calcModeNr, onClick = { calcModeNr = true }, label = { Text("5G NR") })
+                    FilterChip(
+                        selected = !encodeMode,
+                        onClick = { encodeMode = false },
+                        label = { Text(stringResource(R.string.cell_rf_calc_mode_decode)) }
+                    )
+                    FilterChip(
+                        selected = encodeMode,
+                        onClick = { encodeMode = true },
+                        label = { Text(stringResource(R.string.cell_rf_calc_mode_encode)) }
+                    )
                 }
                 Spacer(Modifier.height(4.dp))
-                OutlinedTextField(
-                    value = cellIdInput,
-                    onValueChange = { cellIdInput = it },
-                    label = { Text(stringResource(R.string.cell_rf_calc_eci_hint)) },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                decodedCellPair?.let { (nodeId, sector) ->
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        text = if (calcModeNr) "→ gNB ID: $nodeId • Local Cell: $sector" else "→ eNB ID: $nodeId • Sector: $sector",
-                        style = MaterialTheme.typography.titleSmall,
-                        color = WifiCyan
+                if (!encodeMode) {
+                    OutlinedTextField(
+                        value = cellIdInput,
+                        onValueChange = { cellIdInput = it },
+                        label = { Text(stringResource(R.string.cell_rf_calc_eci_hint)) },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
                     )
+                    decodedCellPair?.let { (nodeId, sector) ->
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = if (calcModeNr) {
+                                stringResource(R.string.cell_rf_calc_nr_result, nodeId, sector)
+                            } else {
+                                stringResource(R.string.cell_rf_calc_lte_result, nodeId, sector)
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            color = WifiCyan
+                        )
+                    }
+                } else {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = enbInput,
+                            onValueChange = { enbInput = it },
+                            label = { Text(stringResource(R.string.cell_rf_calc_enb_hint)) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1.4f)
+                        )
+                        OutlinedTextField(
+                            value = sectorInput,
+                            onValueChange = { sectorInput = it },
+                            label = { Text(stringResource(R.string.cell_rf_calc_sector_hint)) },
+                            singleLine = true,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                    encodedCellId?.let { computedCi ->
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = if (calcModeNr) {
+                                stringResource(R.string.cell_rf_calc_encoded_nr, computedCi)
+                            } else {
+                                stringResource(R.string.cell_rf_calc_encoded_lte, computedCi)
+                            },
+                            style = MaterialTheme.typography.titleSmall,
+                            color = WifiCyan
+                        )
+                    }
                 }
 
                 Spacer(Modifier.height(10.dp))

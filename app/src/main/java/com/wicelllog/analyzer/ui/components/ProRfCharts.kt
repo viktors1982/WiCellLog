@@ -21,7 +21,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -174,14 +176,20 @@ fun FloorPlanHeatmapCanvas(
     val interpolatedGrid = remember(points) {
         WifiHeatmapInterpolator.interpolateGrid(points, cols = gridCols, rows = gridRows)
     }
-    val imageBitmap = remember(floorPlanBitmap) { floorPlanBitmap?.asImageBitmap() }
+    val validBg = floorPlanBitmap?.takeIf { !it.isRecycled && it.width > 0 && it.height > 0 }
+    val imageBitmap = remember(validBg) { validBg?.asImageBitmap() }
+    val aspectRatio = remember(validBg) {
+        if (validBg != null) (validBg.width.toFloat() / validBg.height.toFloat()).coerceIn(0.65f, 1.8f)
+        else 4f / 3f
+    }
+    val currentOnTap by rememberUpdatedState(onTapCoordinate)
     val gridLineColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.35f)
     val heatAlpha = (opacity.coerceIn(0.15f, 0.9f) * 255f).roundToInt()
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(4f / 3f)
+            .aspectRatio(aspectRatio)
             .clip(RoundedCornerShape(14.dp))
             .background(MaterialTheme.colorScheme.surfaceContainerLow)
             .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
@@ -190,7 +198,7 @@ fun FloorPlanHeatmapCanvas(
                     if (size.width > 0 && size.height > 0) {
                         val nx = (offset.x / size.width.toFloat()).coerceIn(0.02f, 0.98f)
                         val ny = (offset.y / size.height.toFloat()).coerceIn(0.02f, 0.98f)
-                        onTapCoordinate(nx, ny)
+                        currentOnTap(nx, ny)
                     }
                 }
             }

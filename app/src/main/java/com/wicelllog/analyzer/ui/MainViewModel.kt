@@ -3,6 +3,7 @@ package com.wicelllog.analyzer.ui
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
@@ -193,6 +194,9 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
     private val _isWatcherRunning = MutableStateFlow(false)
     val isWatcherRunning: StateFlow<Boolean> = _isWatcherRunning.asStateFlow()
 
+    private val _floorPlanBitmap = MutableStateFlow<Bitmap?>(null)
+    val floorPlanBitmap: StateFlow<Bitmap?> = _floorPlanBitmap.asStateFlow()
+
     private val _statusBanner = MutableStateFlow<UiMessage?>(null)
     val statusBanner: StateFlow<UiMessage?> = _statusBanner.asStateFlow()
 
@@ -202,6 +206,11 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
     private var pingJob: Job? = null
     private var speedTestJob: Job? = null
     private var tracerouteJob: Job? = null
+    private var mtuJob: Job? = null
+    private var tlsJob: Job? = null
+    private var natAuditJob: Job? = null
+    private var routerAuditJob: Job? = null
+    private var rdapJob: Job? = null
     private var lanBenchJob: Job? = null
     private var watcherJob: Job? = null
 
@@ -313,7 +322,36 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
     fun undoHeatmapPoint() = repository.undoHeatmapPoint()
     fun clearHeatmapPoints() = repository.clearHeatmapPoints()
 
-    fun exportAndShareHeatmapPng(context: Context, background: Bitmap? = null) {
+    fun loadFloorPlanFromUri(context: Context, uri: Uri) {
+        viewModelScope.launch {
+            val decoded = withContext(Dispatchers.IO) {
+                runCatching {
+                    val cr = context.contentResolver
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    val maxDim = maxOf(bounds.outWidth, bounds.outHeight)
+                    if (maxDim <= 0) return@runCatching null
+                    var sampleSize = 1
+                    while (maxDim / sampleSize > 1600) {
+                        sampleSize *= 2
+                    }
+                    val opts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+                    cr.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
+                }.getOrNull()
+            }
+            if (decoded != null) {
+                _floorPlanBitmap.value = decoded
+            } else {
+                _statusBanner.value = UiMessage.Text(R.string.banner_floorplan_load_failed)
+            }
+        }
+    }
+
+    fun clearFloorPlanBitmap() {
+        _floorPlanBitmap.value = null
+    }
+
+    fun exportAndShareHeatmapPng(context: Context, background: Bitmap? = _floorPlanBitmap.value) {
         viewModelScope.launch {
             runCatching {
                 val file = repository.exportHeatmapPng(background)
@@ -431,10 +469,13 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
         speedTestJob?.cancel()
         speedTestJob = viewModelScope.launch {
             _isRunningSpeedTest.value = true
-            repository.proDiagnostics.runBufferbloatSpeedTest { progress ->
-                _bufferbloatResult.value = progress
+            try {
+                repository.proDiagnostics.runBufferbloatSpeedTest { progress ->
+                    _bufferbloatResult.value = progress
+                }
+            } finally {
+                _isRunningSpeedTest.value = false
             }
-            _isRunningSpeedTest.value = false
         }
     }
 
@@ -450,11 +491,14 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
             _isTracerouting.value = true
             _tracerouteHops.value = emptyList()
             val list = mutableListOf<TracerouteHop>()
-            repository.proDiagnostics.runTraceroute(target) { hop ->
-                list += hop
-                _tracerouteHops.value = list.toList()
+            try {
+                repository.proDiagnostics.runTraceroute(target) { hop ->
+                    list += hop
+                    _tracerouteHops.value = list.toList()
+                }
+            } finally {
+                _isTracerouting.value = false
             }
-            _isTracerouting.value = false
         }
     }
 
@@ -465,48 +509,63 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
 
     // Path MTU Discovery (#36)
     fun runPathMtuDiscovery(target: String) {
-        viewModelScope.launch {
+        mtuJob?.cancel()
+        mtuJob = viewModelScope.launch {
             _isTestingMtu.value = true
             _mtuResult.value = null
-            val res = repository.proDiagnostics.discoverPathMtu(target)
-            _mtuResult.value = res
-            _isTestingMtu.value = false
+            try {
+                _mtuResult.value = repository.proDiagnostics.discoverPathMtu(target)
+            } finally {
+                _isTestingMtu.value = false
+            }
         }
     }
 
     // SSL/TLS & HTTP Security Header Inspector (#34)
     fun inspectTlsHost(host: String, portStr: String = "443") {
         val port = portStr.trim().toIntOrNull()?.coerceIn(1, 65535) ?: 443
-        viewModelScope.launch {
+        tlsJob?.cancel()
+        tlsJob = viewModelScope.launch {
             _isInspectingTls.value = true
-            _tlsResult.value = repository.proDiagnostics.inspectTlsAndHttp(host, port)
-            _isInspectingTls.value = false
+            try {
+                _tlsResult.value = repository.proDiagnostics.inspectTlsAndHttp(host, port)
+            } finally {
+                _isInspectingTls.value = false
+            }
         }
     }
 
     // CGNAT / Double-NAT / IPv6 / Captive Portal Audit (#35)
     fun runNatAudit(context: Context) {
-        viewModelScope.launch {
+        natAuditJob?.cancel()
+        natAuditJob = viewModelScope.launch {
             _isAuditingNat.value = true
-            _natReport.value = repository.proDiagnostics.runNatConnectivityAudit(context, wifiConnection.value)
-            _isAuditingNat.value = false
+            try {
+                _natReport.value = repository.proDiagnostics.runNatConnectivityAudit(context, wifiConnection.value)
+            } finally {
+                _isAuditingNat.value = false
+            }
         }
     }
 
     // Router Security & UPnP Auditor (#37)
     fun runRouterSecurityAudit() {
-        viewModelScope.launch {
+        routerAuditJob?.cancel()
+        routerAuditJob = viewModelScope.launch {
             _isAuditingRouter.value = true
-            val wifi = wifiConnection.value
-            val matchedAp = wifiScanAps.value.firstOrNull {
-                wifi.bssid.isNotBlank() && it.bssid.equals(wifi.bssid, ignoreCase = true)
+            try {
+                val wifi = wifiConnection.value
+                val matchedAp = wifiScanAps.value.firstOrNull {
+                    wifi.bssid.isNotBlank() && it.bssid.equals(wifi.bssid, ignoreCase = true)
+                }
+                _routerAudit.value = repository.proDiagnostics.auditRouterSecurity(
+                    gatewayIp = wifi.gatewayIp,
+                    wifiSecurityLabel = wifi.securityLabel,
+                    hasWps = matchedAp?.hasWps == true
+                )
+            } finally {
+                _isAuditingRouter.value = false
             }
-            _routerAudit.value = repository.proDiagnostics.auditRouterSecurity(
-                gatewayIp = wifi.gatewayIp,
-                wifiSecurityLabel = wifi.securityLabel,
-                hasWps = matchedAp?.hasWps == true
-            )
-            _isAuditingRouter.value = false
         }
     }
 
@@ -515,8 +574,12 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
         lanBenchJob?.cancel()
         val port = portStr.trim().toIntOrNull()?.coerceIn(1024, 65535) ?: 5201
         lanBenchJob = viewModelScope.launch {
-            repository.proDiagnostics.runLanThroughputClient(host, port, streams) { res ->
-                _lanBenchmark.value = res
+            try {
+                repository.proDiagnostics.runLanThroughputClient(host, port, streams) { res ->
+                    _lanBenchmark.value = res
+                }
+            } finally {
+                _lanBenchmark.value = _lanBenchmark.value?.copy(isRunning = false)
             }
         }
     }
@@ -525,8 +588,12 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
         lanBenchJob?.cancel()
         val port = portStr.trim().toIntOrNull()?.coerceIn(1024, 65535) ?: 5201
         lanBenchJob = viewModelScope.launch {
-            repository.proDiagnostics.runLanThroughputServer(port) { res ->
-                _lanBenchmark.value = res
+            try {
+                repository.proDiagnostics.runLanThroughputServer(port) { res ->
+                    _lanBenchmark.value = res
+                }
+            } finally {
+                _lanBenchmark.value = _lanBenchmark.value?.copy(isRunning = false)
             }
         }
     }
@@ -538,10 +605,14 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
 
     // RDAP / WHOIS Lookup (#44)
     fun lookupRdap(query: String) {
-        viewModelScope.launch {
+        rdapJob?.cancel()
+        rdapJob = viewModelScope.launch {
             _isLookingUpRdap.value = true
-            _rdapResult.value = repository.proDiagnostics.lookupRdap(query)
-            _isLookingUpRdap.value = false
+            try {
+                _rdapResult.value = repository.proDiagnostics.lookupRdap(query)
+            } finally {
+                _isLookingUpRdap.value = false
+            }
         }
     }
 
@@ -748,6 +819,11 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
         watcherJob?.cancel()
         speedTestJob?.cancel()
         tracerouteJob?.cancel()
+        mtuJob?.cancel()
+        tlsJob?.cancel()
+        natAuditJob?.cancel()
+        routerAuditJob?.cancel()
+        rdapJob?.cancel()
         super.onCleared()
     }
 

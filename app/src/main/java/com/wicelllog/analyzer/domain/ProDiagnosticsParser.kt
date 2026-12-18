@@ -87,9 +87,20 @@ object ProDiagnosticsParser {
     }
 
     /**
+     * Strips a single ping output separator colon (e.g. `1.1.1.1:`, `2606:...::1111:`, `2001:db8:::`)
+     * while preserving valid trailing IPv6 `::` (e.g. `2001:db8::` stays `2001:db8::`).
+     */
+    internal fun stripPingSeparatorColon(token: String): String = when {
+        token.endsWith(":::") -> token.dropLast(1)
+        token.endsWith(":") && !token.endsWith("::") -> token.dropLast(1)
+        else -> token
+    }
+
+    /**
      * Parses stdout from `/system/bin/ping -c 1 -t <ttl> -W 2 <targetIp>` across Android toybox & iputils formats:
      * - `From 192.168.1.1 icmp_seq=1 Time to live exceeded`
      * - `From gw.isp.net (100.64.12.1): icmp_seq=1 Time to live exceeded`
+     * - `From 2001:db8::: icmp_seq=1 Time exceeded: Hop limit`
      * - `64 bytes from 1.1.1.1: icmp_seq=1 ttl=57 time=12.4 ms`
      */
     fun parsePingTracerouteHop(
@@ -105,7 +116,7 @@ object ProDiagnosticsParser {
         ).find(stdout)
         val replyBare = if (replyParen == null) {
             Regex(
-                """bytes from\s+([0-9a-fA-F:.]+?):?\s+.*?time=([0-9.]+)\s*ms""",
+                """bytes from\s+([0-9a-fA-F:.]+)\s+.*?time=([0-9.]+)\s*ms""",
                 RegexOption.IGNORE_CASE
             ).find(stdout)
         } else {
@@ -113,7 +124,11 @@ object ProDiagnosticsParser {
         }
         val replyMatch = replyParen ?: replyBare
         if (replyMatch != null) {
-            val ip = replyMatch.groupValues[1]
+            val ip = if (replyParen != null) {
+                replyMatch.groupValues[1]
+            } else {
+                stripPingSeparatorColon(replyMatch.groupValues[1])
+            }
             val rtt = replyMatch.groupValues[2].toDoubleOrNull() ?: fallbackElapsedMs
             return TracerouteHop(
                 ttl = ttl,
@@ -132,7 +147,7 @@ object ProDiagnosticsParser {
         ).find(stdout)
         if (ttlExceededParen != null) {
             val host = ttlExceededParen.groupValues[1]
-            val ip = ttlExceededParen.groupValues[2].trimEnd(':')
+            val ip = ttlExceededParen.groupValues[2]
             return TracerouteHop(
                 ttl = ttl,
                 ip = ip,
@@ -145,19 +160,21 @@ object ProDiagnosticsParser {
         }
 
         val ttlExceededPlain = Regex(
-            """From\s+([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+|[0-9a-fA-F:]+:[0-9a-fA-F:]+)""",
+            """From\s+([0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:?|[0-9a-fA-F:]*:[0-9a-fA-F:]*)(?=\s|$)""",
             RegexOption.IGNORE_CASE
         ).find(stdout)
         if (ttlExceededPlain != null) {
-            val ip = ttlExceededPlain.groupValues[1].trimEnd(':')
-            return TracerouteHop(
-                ttl = ttl,
-                ip = ip,
-                rttMs = fallbackElapsedMs,
-                reachedTarget = ip.equals(targetIp, ignoreCase = true),
-                isPrivate = isPrivateIpv4(ip),
-                isCgnat = isCgnatIpv4(ip)
-            )
+            val ip = stripPingSeparatorColon(ttlExceededPlain.groupValues[1])
+            if (ip.isNotBlank() && (ip.contains('.') || ip.contains(':'))) {
+                return TracerouteHop(
+                    ttl = ttl,
+                    ip = ip,
+                    rttMs = fallbackElapsedMs,
+                    reachedTarget = ip.equals(targetIp, ignoreCase = true),
+                    isPrivate = isPrivateIpv4(ip),
+                    isCgnat = isCgnatIpv4(ip)
+                )
+            }
         }
 
         return TracerouteHop(ttl = ttl, ip = null, rttMs = null, reachedTarget = false)
@@ -262,43 +279,94 @@ object ProDiagnosticsParser {
     }
 
     /**
-     * Parses keyless RDAP JSON response (`https://rdap.org/domain/...` or `/ip/...`) without org.json.
+     * Parses keyless RDAP JSON responses (`https://rdap.org/domain/...` or `/ip/...`) across
+     * Verisign, ARIN, RIPE, APNIC, LACNIC, and ccTLD registries using a pure-Kotlin JSON AST parser
+     * (handles arbitrary key order, nested entities, IPv4 & IPv6 `cidr0_cidrs`, and JSON string escapes).
      */
+    @Suppress("UNCHECKED_CAST")
     fun parseRdapJson(query: String, queryType: String, json: String): RdapLookupResult {
-        val handle = Regex(""""handle"\s*:\s*"([^"]+)"""").find(json)?.groupValues?.get(1).orEmpty()
-        val name = Regex(""""name"\s*:\s*"([^"]+)"""").find(json)?.groupValues?.get(1)
-            ?: Regex(""""ldhName"\s*:\s*"([^"]+)"""").find(json)?.groupValues?.get(1).orEmpty()
-        val country = Regex(""""country"\s*:\s*"([^"]+)"""").find(json)?.groupValues?.get(1).orEmpty()
-        val startAddr = Regex(""""startAddress"\s*:\s*"([^"]+)"""").find(json)?.groupValues?.get(1)
-        val endAddr = Regex(""""endAddress"\s*:\s*"([^"]+)"""").find(json)?.groupValues?.get(1)
-        val cidrPrefix = Regex(""""v4prefix"\s*:\s*"([^"]+)"""").find(json)?.groupValues?.get(1)
-        val cidrLength = Regex(""""length"\s*:\s*(\d+)""").find(json)?.groupValues?.get(1)
+        val root = runCatching { MiniJsonParser(json).parseValue() as? Map<String, Any?> }.getOrNull()
+            ?: return RdapLookupResult(query = query, queryType = queryType, error = "Invalid RDAP JSON")
+
+        val handle = (root["handle"] as? String).orEmpty().trim()
+        val topName = (root["name"] as? String).orEmpty().trim()
+        val ldhName = (root["ldhName"] as? String).orEmpty().trim()
+        val name = topName.ifBlank { ldhName }
+        val country = (root["country"] as? String).orEmpty().trim()
+
+        // RFC 9083 cidr0_cidrs extension supports both IPv4 ("v4prefix") and IPv6 ("v6prefix")
+        val cidrList = (root["cidr0_cidrs"] as? List<*>)?.mapNotNull { entry ->
+            val obj = entry as? Map<String, Any?> ?: return@mapNotNull null
+            val prefix = (obj["v4prefix"] as? String) ?: (obj["v6prefix"] as? String) ?: return@mapNotNull null
+            val len = (obj["length"] as? Number)?.toInt() ?: return@mapNotNull null
+            "$prefix/$len"
+        }.orEmpty()
+        val startAddr = (root["startAddress"] as? String).orEmpty().trim()
+        val endAddr = (root["endAddress"] as? String).orEmpty().trim()
         val cidr = when {
-            cidrPrefix != null && cidrLength != null -> "$cidrPrefix/$cidrLength"
-            startAddr != null && endAddr != null -> "$startAddr – $endAddr"
+            cidrList.isNotEmpty() -> cidrList.first()
+            startAddr.isNotBlank() && endAddr.isNotBlank() -> "$startAddr – $endAddr"
             else -> ""
         }
 
-        // Extract registrar / org fn from vCard array: ["fn",{},"text","Org Name"]
-        val orgMatches = Regex("""\["fn"\s*,\s*\{[^}]*\}\s*,\s*"text"\s*,\s*"([^"]+)"""").findAll(json)
-            .map { it.groupValues[1] }
-            .distinct()
-            .toList()
-        val registrarOrOrg = orgMatches.firstOrNull().orEmpty()
+        val statuses = (root["status"] as? List<*>)
+            ?.mapNotNull { (it as? String)?.trim()?.takeIf { s -> s.isNotEmpty() } }
+            ?.distinct()
+            ?.take(4)
+            .orEmpty()
 
-        val statusBlock = Regex(""""status"\s*:\s*\[([^\]]+)]""").find(json)?.groupValues?.get(1).orEmpty()
-        val statuses = Regex(""""([^"]+)"""").findAll(statusBlock).map { it.groupValues[1] }.distinct().take(4).toList()
+        // Top-level events only (so nested POC/abuse entity timestamps never overwrite domain/IP dates)
+        var created = ""
+        var expires = ""
+        val events = root["events"] as? List<*>
+        if (events != null) {
+            for (ev in events) {
+                val obj = ev as? Map<String, Any?> ?: continue
+                val action = (obj["eventAction"] as? String)?.trim()?.lowercase(Locale.US).orEmpty()
+                val date = (obj["eventDate"] as? String)?.trim()?.take(10).orEmpty()
+                if (date.isBlank()) continue
+                if (action == "registration" && created.isBlank()) created = date
+                if (action == "expiration" && expires.isBlank()) expires = date
+            }
+        }
 
-        val created = Regex(""""eventAction"\s*:\s*"registration"[^}]*"eventDate"\s*:\s*"([^"]+)"""").find(json)
-            ?.groupValues?.get(1)?.take(10).orEmpty()
-        val expires = Regex(""""eventAction"\s*:\s*"expiration"[^}]*"eventDate"\s*:\s*"([^"]+)"""").find(json)
-            ?.groupValues?.get(1)?.take(10).orEmpty()
+        // Top-level nameservers (independent of JSON key order or nested ipAddresses/links)
+        val nameservers = (root["nameservers"] as? List<*>)
+            ?.mapNotNull { ns ->
+                val obj = ns as? Map<String, Any?> ?: return@mapNotNull null
+                (obj["ldhName"] as? String)?.trim()?.lowercase(Locale.US)?.takeIf { it.isNotEmpty() }
+            }
+            ?.distinct()
+            ?.take(6)
+            .orEmpty()
 
-        val nameservers = Regex(""""objectClassName"\s*:\s*"nameserver"[^}]*"ldhName"\s*:\s*"([^"]+)"""").findAll(json)
-            .map { it.groupValues[1].lowercase(Locale.US) }
-            .distinct()
-            .take(6)
-            .toList()
+        // Role-prioritized entity vCard extraction (registrar / registrant / administrative before abuse)
+        val entityCandidates = mutableListOf<Pair<Int, String>>()
+        fun collectEntityOrgs(list: List<*>?, depth: Int) {
+            if (list == null || depth > 4) return
+            for (item in list) {
+                val ent = item as? Map<String, Any?> ?: continue
+                val roles = (ent["roles"] as? List<*>)
+                    ?.mapNotNull { (it as? String)?.lowercase(Locale.US) }
+                    ?.toSet()
+                    .orEmpty()
+                val priority = when {
+                    "registrar" in roles -> 0
+                    "registrant" in roles -> 1
+                    "administrative" in roles -> 2
+                    "technical" in roles || "noc" in roles -> 3
+                    "abuse" in roles -> 6
+                    else -> 4
+                } + depth * 2
+                val fn = extractVcardFn(ent["vcardArray"])
+                if (!fn.isNullOrBlank()) {
+                    entityCandidates += priority to fn
+                }
+                collectEntityOrgs(ent["entities"] as? List<*>, depth + 1)
+            }
+        }
+        collectEntityOrgs(root["entities"] as? List<*>, depth = 0)
+        val registrarOrOrg = entityCandidates.minByOrNull { it.first }?.second.orEmpty()
 
         return RdapLookupResult(
             query = query,
@@ -313,6 +381,168 @@ object ProDiagnosticsParser {
             expiresDate = expires,
             nameservers = nameservers
         )
+    }
+
+    private fun extractVcardFn(vcardArray: Any?): String? {
+        val outer = vcardArray as? List<*> ?: return null
+        if (outer.size < 2) return null
+        val props = outer[1] as? List<*> ?: return null
+        for (prop in props) {
+            val arr = prop as? List<*> ?: continue
+            if (arr.size < 4) continue
+            val propName = (arr[0] as? String)?.lowercase(Locale.US) ?: continue
+            if (propName == "fn" || propName == "org") {
+                val raw = arr[3]
+                val text = when (raw) {
+                    is String -> raw.trim()
+                    is List<*> -> raw.firstOrNull()?.toString()?.trim().orEmpty()
+                    else -> ""
+                }
+                if (text.isNotBlank()) return text
+            }
+        }
+        return null
+    }
+
+    /**
+     * Compact, zero-dependency RFC 8259 JSON parser for pure JVM & Android execution.
+     */
+    private class MiniJsonParser(private val src: String) {
+        private var pos = 0
+
+        fun parseValue(depth: Int = 0): Any? {
+            if (depth > 32) throw IllegalArgumentException("JSON nesting too deep")
+            skipWs()
+            if (pos >= src.length) return null
+            return when (val ch = src[pos]) {
+                '{' -> parseObject(depth + 1)
+                '[' -> parseArray(depth + 1)
+                '"' -> parseString()
+                't' -> expectLiteral("true", true)
+                'f' -> expectLiteral("false", false)
+                'n' -> expectLiteral("null", null)
+                '-', in '0'..'9' -> parseNumber()
+                else -> throw IllegalArgumentException("Unexpected char '$ch' at $pos")
+            }
+        }
+
+        private fun parseObject(depth: Int): Map<String, Any?> {
+            pos++ // '{'
+            val map = LinkedHashMap<String, Any?>()
+            skipWs()
+            if (pos < src.length && src[pos] == '}') {
+                pos++
+                return map
+            }
+            while (pos < src.length) {
+                skipWs()
+                if (pos >= src.length || src[pos] != '"') throw IllegalArgumentException("Expected key at $pos")
+                val key = parseString()
+                skipWs()
+                if (pos >= src.length || src[pos] != ':') throw IllegalArgumentException("Expected ':' at $pos")
+                pos++
+                map[key] = parseValue(depth)
+                skipWs()
+                if (pos < src.length && src[pos] == ',') {
+                    pos++
+                } else if (pos < src.length && src[pos] == '}') {
+                    pos++
+                    return map
+                } else {
+                    throw IllegalArgumentException("Expected ',' or '}' at $pos")
+                }
+            }
+            return map
+        }
+
+        private fun parseArray(depth: Int): List<Any?> {
+            pos++ // '['
+            val list = ArrayList<Any?>()
+            skipWs()
+            if (pos < src.length && src[pos] == ']') {
+                pos++
+                return list
+            }
+            while (pos < src.length) {
+                list += parseValue(depth)
+                skipWs()
+                if (pos < src.length && src[pos] == ',') {
+                    pos++
+                } else if (pos < src.length && src[pos] == ']') {
+                    pos++
+                    return list
+                } else {
+                    throw IllegalArgumentException("Expected ',' or ']' at $pos")
+                }
+            }
+            return list
+        }
+
+        private fun parseString(): String {
+            pos++ // opening '"'
+            val sb = StringBuilder()
+            while (pos < src.length) {
+                val ch = src[pos++]
+                when (ch) {
+                    '"' -> return sb.toString()
+                    '\\' -> {
+                        if (pos >= src.length) break
+                        when (val esc = src[pos++]) {
+                            '"' -> sb.append('"')
+                            '\\' -> sb.append('\\')
+                            '/' -> sb.append('/')
+                            'b' -> sb.append('\b')
+                            'f' -> sb.append('\u000C')
+                            'n' -> sb.append('\n')
+                            'r' -> sb.append('\r')
+                            't' -> sb.append('\t')
+                            'u' -> {
+                                if (pos + 4 <= src.length) {
+                                    val code = src.substring(pos, pos + 4).toIntOrNull(16)
+                                    if (code != null) sb.append(code.toChar())
+                                    pos += 4
+                                }
+                            }
+                            else -> sb.append(esc)
+                        }
+                    }
+                    else -> sb.append(ch)
+                }
+            }
+            return sb.toString()
+        }
+
+        private fun parseNumber(): Number {
+            val start = pos
+            if (pos < src.length && src[pos] == '-') pos++
+            while (pos < src.length && src[pos] in '0'..'9') pos++
+            var isFloat = false
+            if (pos < src.length && src[pos] == '.') {
+                isFloat = true
+                pos++
+                while (pos < src.length && src[pos] in '0'..'9') pos++
+            }
+            if (pos < src.length && (src[pos] == 'e' || src[pos] == 'E')) {
+                isFloat = true
+                pos++
+                if (pos < src.length && (src[pos] == '+' || src[pos] == '-')) pos++
+                while (pos < src.length && src[pos] in '0'..'9') pos++
+            }
+            val raw = src.substring(start, pos)
+            return if (isFloat) raw.toDouble() else raw.toLongOrNull() ?: raw.toDouble()
+        }
+
+        private fun expectLiteral(lit: String, value: Any?): Any? {
+            if (src.startsWith(lit, pos)) {
+                pos += lit.length
+                return value
+            }
+            throw IllegalArgumentException("Expected $lit at $pos")
+        }
+
+        private fun skipWs() {
+            while (pos < src.length && src[pos] <= ' ') pos++
+        }
     }
 
     /**

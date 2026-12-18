@@ -36,7 +36,8 @@ object RfGeigerMath {
      * to [targetBearingDeg]. Positive = turn right (clockwise), Negative = turn left.
      */
     fun headingDeltaDegrees(currentHeadingDeg: Double, targetBearingDeg: Double): Double {
-        val diff = ((targetBearingDeg - currentHeadingDeg + 540.0) % 360.0) - 180.0
-        return diff
+        if (!currentHeadingDeg.isFinite() || !targetBearingDeg.isFinite()) return 0.0
+        val raw = (targetBearingDeg - currentHeadingDeg) % 360.0
+        return ((raw + 540.0) % 360.0) - 180.0
     }
 }

@@ -11,6 +11,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -21,8 +22,9 @@ import kotlin.math.sin
  */
 class RfGeigerAudioEngine {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
+    private val sessionSeq = AtomicLong(0L)
 
     @Volatile
     private var currentDbm: Int = -110
@@ -39,9 +41,11 @@ class RfGeigerAudioEngine {
         isCellMode = isCell
     }
 
+    @Synchronized
     fun start(initialDbm: Int, isCell: Boolean) {
         updateSignal(initialDbm, isCell)
         if (job?.isActive == true) return
+        val mySeq = sessionSeq.incrementAndGet()
         isRunning = true
         job = scope.launch {
             val sampleRate = 22_050
@@ -69,8 +73,11 @@ class RfGeigerAudioEngine {
                     .setBufferSizeInBytes(minBuf)
                     .setTransferMode(AudioTrack.MODE_STREAM)
                     .build()
-            }.getOrNull() ?: run {
-                isRunning = false
+            }.getOrNull()
+
+            if (track == null || track.state != AudioTrack.STATE_INITIALIZED) {
+                runCatching { track?.release() }
+                if (sessionSeq.get() == mySeq) isRunning = false
                 return@launch
             }
 
@@ -87,12 +94,15 @@ class RfGeigerAudioEngine {
                         val sample = sin(omega * i) * window * 0.42
                         pcm[i] = (sample * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
                     }
+                    if (!isActive) break
                     runCatching { track.write(pcm, 0, pcm.size) }
                     val pauseMs = (params.intervalMs - params.pulseDurationMs).coerceAtLeast(60L)
                     delay(pauseMs)
                 }
             } finally {
-                isRunning = false
+                if (sessionSeq.get() == mySeq) {
+                    isRunning = false
+                }
                 runCatching { track.pause() }
                 runCatching { track.flush() }
                 runCatching { track.release() }
@@ -100,7 +110,9 @@ class RfGeigerAudioEngine {
         }
     }
 
+    @Synchronized
     fun stop() {
+        sessionSeq.incrementAndGet()
         job?.cancel()
         job = null
         isRunning = false

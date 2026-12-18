@@ -1,5 +1,12 @@
 package com.wicelllog.analyzer.domain
 
+import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
+import com.google.zxing.PlanarYUVLuminanceSource
+import com.google.zxing.common.BitMatrix
+import com.google.zxing.common.HybridBinarizer
+import com.google.zxing.qrcode.QRCodeReader
+import com.google.zxing.qrcode.decoder.Decoder
 import com.wicelllog.analyzer.data.model.HeatmapPoint
 import com.wicelllog.analyzer.data.model.WifiBand
 import com.wicelllog.analyzer.data.model.WifiQrSecurity
@@ -9,6 +16,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.EnumMap
 
 class WifiProEnginesTest {
 
@@ -85,6 +93,9 @@ class WifiProEnginesTest {
         assertTrue(WifiIeDecoder.is5GhzDfsChannel(WifiBand.BAND_5_GHZ, 144))
         assertFalse(WifiIeDecoder.is5GhzDfsChannel(WifiBand.BAND_5_GHZ, 149))
         assertFalse(WifiIeDecoder.is5GhzDfsChannel(WifiBand.BAND_6_GHZ, 53))
+        // 5 GHz 160 MHz channel 36 (center ch 50) overlaps UNII-2A DFS channels 52..64
+        assertFalse(WifiIeDecoder.is5GhzDfsChannel(WifiBand.BAND_5_GHZ, 36, channelWidthMhz = 80, centerChannel = 42))
+        assertTrue(WifiIeDecoder.is5GhzDfsChannel(WifiBand.BAND_5_GHZ, 36, channelWidthMhz = 160, centerChannel = 50))
     }
 
     // --- Feature #29: Pure-Kotlin ISO/IEC 18004 QR Code Encoder ---
@@ -104,32 +115,91 @@ class WifiProEnginesTest {
     }
 
     @Test
-    fun qrCodeEncoderBuildsValidMatrixWithFinderPatternsAcrossVersions() {
+    fun qrCodeEncoderRoundTripsThroughRealZxingDecoderAcrossVersions1To10Utf8AndEccDamage() {
         assertNull(QrCodeEncoder.encode(""))
+        assertNull(QrCodeEncoder.encode("A".repeat(214))) // exceeds V10 byte-mode limit (213 B)
 
-        // Short payload -> Version 1 (21x21)
-        val v1 = QrCodeEncoder.encode("WIFI:T:WPA;S:Lab;P:12345678;;")
-        assertNotNull(v1)
-        assertTrue(v1!!.size >= 21)
-        assertFinderPatternPresent(v1, 0, 0)
-        assertFinderPatternPresent(v1, v1.size - 7, 0)
-        assertFinderPatternPresent(v1, 0, v1.size - 7)
-        // Dark module invariant at (8, size - 8)
-        assertTrue(v1.isDark(8, v1.size - 8))
-
-        // Long WPA3 payload (> 110 bytes) -> Version 7+ (exercises BCH version bits!)
-        val longPayload = QrCodeEncoder.formatWifiQrPayload(
-            ssid = "Enterprise-Campus-WiFi-6E-Mesh-Zone-A",
-            password = "SuperLongSecurePassphraseWith63CharactersForTestingVersion7Plus!!",
-            security = WifiQrSecurity.WPA_WPA2,
-            isHidden = true
+        // Exact test cases spanning V1..V10, including UTF-8 Latvian SSIDs, escaped punctuation,
+        // and the exact 86-byte V6 regression payload that previously triggered false finder patterns without Rule 3.
+        val cases = listOf(
+            "HI" to 1,
+            "12345678901234" to 1,
+            "123456789012345" to 2,
+            "WIFI:T:WPA;S:Lab;P:12345678;;" to 3,
+            QrCodeEncoder.formatWifiQrPayload("Māja_5GHz", "Parole;:\"\\,123", WifiQrSecurity.WPA3_SAE, true) to 4,
+            QrCodeEncoder.formatWifiQrPayload("ĀČĒĢĪĶĻŅŠŪŽ", "āčēģīķļņšūž", WifiQrSecurity.WPA_WPA2, false) to 4,
+            "X".repeat(70) to 5,
+            buildString { repeat(86) { append(('!' + (it % 90))) } } to 6,
+            QrCodeEncoder.formatWifiQrPayload(
+                ssid = "Enterprise-Campus-WiFi-6E-Mesh-Zone-A",
+                password = "SuperLongSecurePassphraseWith63CharactersForTestingVersion7Plus!!",
+                security = WifiQrSecurity.WPA_WPA2,
+                isHidden = true
+            ) to 8,
+            "B".repeat(120) to 7,
+            "C".repeat(165) to 9,
+            "D".repeat(213) to 10
         )
-        val vLarge = QrCodeEncoder.encode(longPayload)
-        assertNotNull(vLarge)
-        assertTrue("Long payload should select V7+ (>= 45x45), got ${vLarge!!.size}", vLarge.size >= 41)
-        assertFinderPatternPresent(vLarge, 0, 0)
-        assertFinderPatternPresent(vLarge, vLarge.size - 7, 0)
-        assertFinderPatternPresent(vLarge, 0, vLarge.size - 7)
+
+        for ((payload, expectedVersion) in cases) {
+            val matrix = QrCodeEncoder.encode(payload)
+            assertNotNull("Expected non-null matrix for payload len=${payload.length}", matrix)
+            assertEquals("Unexpected QR version for payload len=${payload.length}", expectedVersion, matrix!!.version)
+            assertFinderPatternPresent(matrix, 0, 0)
+            assertFinderPatternPresent(matrix, matrix.size - 7, 0)
+            assertFinderPatternPresent(matrix, 0, matrix.size - 7)
+            assertTrue(matrix.isDark(8, matrix.size - 8))
+
+            // 1. Direct BitMatrix ISO/IEC 18004 decode
+            assertEquals(payload, zxingDecodeDirect(matrix))
+
+            // 2. Full camera-pipeline image decode (Detector + FinderPatternFinder + Alignment + RS Decoder)
+            //    with 2 deliberately corrupted modules to verify Reed-Solomon Level M error correction!
+            assertEquals(
+                "ZXing image decode failed for V${matrix.version} len=${payload.length}",
+                payload,
+                zxingDecodeImage(matrix, flipModules = 2)
+            )
+        }
+    }
+
+    private fun zxingDecodeDirect(m: QrCodeEncoder.QrMatrix): String {
+        val bm = BitMatrix(m.size, m.size)
+        for (y in 0 until m.size) {
+            for (x in 0 until m.size) {
+                if (m.isDark(x, y)) bm.set(x, y)
+            }
+        }
+        return Decoder().decode(bm).text
+    }
+
+    private fun zxingDecodeImage(m: QrCodeEncoder.QrMatrix, flipModules: Int = 0): String {
+        val qz = 4
+        val scale = 6
+        val dim = (m.size + qz * 2) * scale
+        val grid = Array(m.size) { y -> BooleanArray(m.size) { x -> m.isDark(x, y) } }
+        for (f in 0 until flipModules) {
+            val fx = m.size - 1 - (f % 4)
+            val fy = m.size - 1 - (f / 4)
+            grid[fy][fx] = !grid[fy][fx]
+        }
+        val lum = ByteArray(dim * dim) { 0xFF.toByte() }
+        for (y in 0 until m.size) {
+            for (x in 0 until m.size) {
+                if (grid[y][x]) {
+                    for (dy in 0 until scale) {
+                        for (dx in 0 until scale) {
+                            lum[((y + qz) * scale + dy) * dim + ((x + qz) * scale + dx)] = 0
+                        }
+                    }
+                }
+            }
+        }
+        val source = PlanarYUVLuminanceSource(lum, dim, dim, 0, 0, dim, dim, false)
+        val bitmap = BinaryBitmap(HybridBinarizer(source))
+        val hints = EnumMap<DecodeHintType, Any>(DecodeHintType::class.java)
+        hints[DecodeHintType.TRY_HARDER] = true
+        return QRCodeReader().decode(bitmap, hints).text
     }
 
     private fun assertFinderPatternPresent(m: QrCodeEncoder.QrMatrix, originX: Int, originY: Int) {
@@ -159,5 +229,8 @@ class WifiProEnginesTest {
         // Shortest turn angle wrap-around across North (350° -> 10° = +20° right)
         assertEquals(20.0, RfGeigerMath.headingDeltaDegrees(350.0, 10.0), 0.01)
         assertEquals(-20.0, RfGeigerMath.headingDeltaDegrees(10.0, 350.0), 0.01)
+        // Negative / multi-turn & NaN edge cases stay cleanly inside [-180, 180]
+        assertEquals(160.0, RfGeigerMath.headingDeltaDegrees(720.0, -200.0), 0.01)
+        assertEquals(0.0, RfGeigerMath.headingDeltaDegrees(Double.NaN, 90.0), 0.01)
     }
 }

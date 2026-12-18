@@ -9,6 +9,7 @@ import com.wicelllog.analyzer.data.model.CellTowerSnapshot
 import com.wicelllog.analyzer.data.model.NeighborCellSnapshot
 import com.wicelllog.analyzer.data.model.PingStats
 import com.wicelllog.analyzer.data.model.RfPathLossResult
+import com.wicelllog.analyzer.data.model.SpeedTestPhase
 import com.wicelllog.analyzer.data.model.WifiConnectionInfo
 import kotlin.math.log10
 import kotlin.math.roundToInt
@@ -57,7 +58,10 @@ object RfEngineeringCalculator {
         txGainDbi: Double = 10.0,
         rxGainDbi: Double = 10.0
     ): RfPathLossResult? {
-        if (!distanceKm.isFinite() || !frequencyMhz.isFinite() || distanceKm <= 0.0 || frequencyMhz <= 0.0) {
+        if (!distanceKm.isFinite() || !frequencyMhz.isFinite() ||
+            !txPowerDbm.isFinite() || !txGainDbi.isFinite() || !rxGainDbi.isFinite() ||
+            distanceKm <= 0.0 || frequencyMhz <= 0.0
+        ) {
             return null
         }
         val fspl = 20.0 * log10(distanceKm) + 20.0 * log10(frequencyMhz) + 32.44
@@ -151,23 +155,24 @@ object RfEngineeringCalculator {
         pingStats: PingStats? = null,
         bufferbloat: BufferbloatResult? = null
     ): List<ActivityReadiness> {
+        val validBloat = bufferbloat?.takeIf { it.phase == SpeedTestPhase.COMPLETED && it.error == null }
         val radioScore = when {
             wifi.isConnected -> wifi.qualityScore
             cell != null -> cell.qualityScore
             else -> 0
         }
         val speedMbps = when {
-            bufferbloat != null && bufferbloat.downloadMbps > 0.0 -> bufferbloat.downloadMbps
+            validBloat != null && validBloat.downloadMbps > 0.0 -> validBloat.downloadMbps
             wifi.isConnected && wifi.rxLinkSpeedMbps > 0 -> wifi.rxLinkSpeedMbps * 0.45
             cell != null -> estimateCellularThroughput(cell, emptyList()).estimatedPeakMbps * 0.35
             else -> 0.0
         }
-        val rttMs = pingStats?.avgMs ?: bufferbloat?.idleMedianMs ?: if (wifi.isConnected) 22.0 else 42.0
+        val rttMs = pingStats?.avgMs ?: validBloat?.idleMedianMs ?: if (wifi.isConnected) 22.0 else 42.0
         val jitterMs = pingStats?.jitterMs ?: 4.0
         val lossPct = pingStats?.lossPercent ?: 0.0
         val bloatDelta = maxOf(
-            bufferbloat?.downloadBloatDeltaMs ?: 0.0,
-            bufferbloat?.uploadBloatDeltaMs ?: 0.0
+            validBloat?.downloadBloatDeltaMs ?: 0.0,
+            validBloat?.uploadBloatDeltaMs ?: 0.0
         )
 
         if (radioScore == 0) {

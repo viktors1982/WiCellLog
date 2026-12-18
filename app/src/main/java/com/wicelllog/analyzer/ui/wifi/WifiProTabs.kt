@@ -1,7 +1,5 @@
 package com.wicelllog.analyzer.ui.wifi
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +27,8 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.QrCode2
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -59,6 +59,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -154,17 +155,18 @@ fun WifiHeatmapAndWalkTab(viewModel: MainViewModel) {
     val context = LocalContext.current
     val wifi by viewModel.wifiConnection.collectAsStateWithLifecycle()
     val heatmapPoints by viewModel.heatmapPoints.collectAsStateWithLifecycle()
+    val floorPlanBitmap by viewModel.floorPlanBitmap.collectAsStateWithLifecycle()
     val walkPoints by viewModel.walkPoints.collectAsStateWithLifecycle()
     val isGeigerActive by viewModel.isGeigerActive.collectAsStateWithLifecycle()
     val geigerCellMode by viewModel.geigerCellMode.collectAsStateWithLifecycle()
 
-    var floorPlanBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var heatmapOpacity by remember { mutableFloatStateOf(0.62f) }
     var walkLabel by remember { mutableStateOf("") }
 
     DisposableEffect(Unit) {
         onDispose {
-            if (!geigerCellMode) {
+            // Read live StateFlow value rather than stale initial composition capture
+            if (viewModel.isGeigerActive.value && !viewModel.geigerCellMode.value) {
                 viewModel.stopGeigerAudio()
             }
         }
@@ -172,12 +174,7 @@ fun WifiHeatmapAndWalkTab(viewModel: MainViewModel) {
 
     val imagePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.openInputStream(uri)?.use { stream ->
-                    val opts = BitmapFactory.Options().apply { inSampleSize = 2 }
-                    floorPlanBitmap = BitmapFactory.decodeStream(stream, null, opts)
-                }
-            }
+            viewModel.loadFloorPlanFromUri(context, uri)
         }
     }
 
@@ -227,7 +224,7 @@ fun WifiHeatmapAndWalkTab(viewModel: MainViewModel) {
                         Text(stringResource(R.string.wifi_heatmap_load_plan), maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (floorPlanBitmap != null) {
-                        OutlinedButton(onClick = { floorPlanBitmap = null }) {
+                        OutlinedButton(onClick = { viewModel.clearFloorPlanBitmap() }) {
                             Text(stringResource(R.string.wifi_heatmap_clear_plan))
                         }
                     }
@@ -375,6 +372,7 @@ fun WifiQrTab(viewModel: MainViewModel) {
     val wifi by viewModel.wifiConnection.collectAsStateWithLifecycle()
     var ssid by remember { mutableStateOf(if (wifi.isConnected) wifi.ssid else "") }
     var password by remember { mutableStateOf("") }
+    var passwordVisible by remember { mutableStateOf(false) }
     var security by remember { mutableStateOf(WifiQrSecurity.WPA_WPA2) }
     var isHidden by remember { mutableStateOf(false) }
 
@@ -415,7 +413,7 @@ fun WifiQrTab(viewModel: MainViewModel) {
                     listOf(
                         WifiQrSecurity.WPA_WPA2 to "WPA/WPA2",
                         WifiQrSecurity.WPA3_SAE to "WPA3 (SAE)",
-                        WifiQrSecurity.OPEN to "Open",
+                        WifiQrSecurity.OPEN to stringResource(R.string.wifi_qr_sec_open),
                         WifiQrSecurity.WEP to "WEP"
                     ).forEach { (sec, label) ->
                         FilterChip(
@@ -432,7 +430,15 @@ fun WifiQrTab(viewModel: MainViewModel) {
                         onValueChange = { password = it },
                         label = { Text(stringResource(R.string.wifi_qr_pass_hint)) },
                         singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
+                        visualTransformation = if (passwordVisible) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                Icon(
+                                    imageVector = if (passwordVisible) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                    contentDescription = stringResource(R.string.wifi_qr_show_password)
+                                )
+                            }
+                        },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
@@ -448,10 +454,14 @@ fun WifiQrTab(viewModel: MainViewModel) {
                     modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    if (qrMatrix != null) {
-                        QrCodeCanvas(matrix = qrMatrix)
-                    } else {
-                        Text(
+                    when {
+                        qrMatrix != null -> QrCodeCanvas(matrix = qrMatrix)
+                        ssid.isNotBlank() -> Text(
+                            text = stringResource(R.string.wifi_qr_too_long),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SignalCritical
+                        )
+                        else -> Text(
                             text = stringResource(R.string.wifi_qr_enter_ssid),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
