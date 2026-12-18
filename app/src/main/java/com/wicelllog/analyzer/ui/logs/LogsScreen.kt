@@ -29,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -60,7 +61,7 @@ fun LogsScreen(viewModel: MainViewModel) {
         item {
             SectionCard(
                 title = stringResource(R.string.logs_title),
-                subtitle = "Export all logged RF samples & mapped towers for spreadsheets, QGIS, or Google Earth.",
+                subtitle = stringResource(R.string.logs_export_subtitle),
                 trailing = { Icon(Icons.Default.Share, contentDescription = null, tint = WifiCyan) }
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -118,20 +119,30 @@ fun LogsScreen(viewModel: MainViewModel) {
                             Column(Modifier.weight(1f)) {
                                 Text(session.name, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                 Text(
-                                    text = "${sessionFmt.format(Date(session.startedAtMs))} • ${session.sampleCount} samples",
+                                    text = pluralStringResource(
+                                        R.plurals.logs_session_meta,
+                                        session.sampleCount,
+                                        sessionFmt.format(Date(session.startedAtMs)),
+                                        session.sampleCount
+                                    ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                             IconButton(onClick = { viewModel.exportAndShare(context, "kml", session.id) }) {
-                                Icon(Icons.Default.Share, contentDescription = "Share KML", modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Share, contentDescription = stringResource(R.string.logs_share_kml), modifier = Modifier.size(18.dp))
                             }
                             IconButton(onClick = { viewModel.deleteSession(session.id) }) {
-                                Icon(Icons.Default.Delete, contentDescription = "Delete", modifier = Modifier.size(18.dp))
+                                Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete), modifier = Modifier.size(18.dp))
                             }
                         }
                         Text(
-                            text = "Cell avg ${session.avgCellRsrpDbm ?: "—"} dBm (min ${session.minCellRsrpDbm ?: "—"}) • Wi-Fi avg ${session.avgWifiRssiDbm ?: "—"} dBm",
+                            text = stringResource(
+                                R.string.logs_session_stats,
+                                session.avgCellRsrpDbm?.toString() ?: "—",
+                                session.minCellRsrpDbm?.toString() ?: "—",
+                                session.avgWifiRssiDbm?.toString() ?: "—"
+                            ),
                             style = MaterialTheme.typography.labelSmall,
                             color = SignalExcellent
                         )

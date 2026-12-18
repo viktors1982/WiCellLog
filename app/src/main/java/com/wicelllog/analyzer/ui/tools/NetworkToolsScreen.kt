@@ -145,11 +145,16 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                 ) {
                     item {
                         SectionCard(
-                            title = "Non-Root LAN Subnet Scanner",
+                            title = stringResource(R.string.tools_lan_title),
                             subtitle = if (wifi.ipAddress.isNotBlank()) {
-                                "Local ${wifi.ipAddress}/${wifi.cidrPrefix} • Gateway ${wifi.gatewayIp.ifBlank { "—" }}"
+                                stringResource(
+                                    R.string.tools_lan_subtitle_connected,
+                                    wifi.ipAddress,
+                                    wifi.cidrPrefix,
+                                    wifi.gatewayIp.ifBlank { "—" }
+                                )
                             } else {
-                                "Connect to Wi-Fi to scan local subnet devices"
+                                stringResource(R.string.tools_lan_subtitle_disconnected)
                             },
                             trailing = { Icon(Icons.Default.Lan, contentDescription = null, tint = WifiCyan) }
                         ) {
@@ -168,13 +173,13 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 Text(
-                                    text = "Scanning subnet… ${(lanProgress * 100).toInt()}%",
+                                    text = stringResource(R.string.tools_lan_scanning_pct, (lanProgress * 100).toInt()),
                                     style = MaterialTheme.typography.labelSmall
                                 )
                             }
                             Spacer(Modifier.height(4.dp))
                             Text(
-                                text = "Uses parallel ICMP + TCP connect probes + reverse DNS (Android 10–16 non-root safe). Tap any discovered host to run a deep Port Scan.",
+                                text = stringResource(R.string.tools_lan_description),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -222,7 +227,7 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                                     )
                                     if (host.openPorts.isNotEmpty()) {
                                         Text(
-                                            text = "Open: ${host.openPorts.joinToString(", ")}",
+                                            text = stringResource(R.string.tools_lan_open_ports, host.openPorts.joinToString(", ")),
                                             style = MaterialTheme.typography.labelSmall,
                                             color = SignalExcellent
                                         )
@@ -248,7 +253,7 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                 ) {
                     item {
                         SectionCard(
-                            title = "TCP Port Scanner & Service Banner Grabber",
+                            title = stringResource(R.string.tools_port_title),
                             trailing = { Icon(Icons.Default.Scanner, contentDescription = null, tint = SignalExcellent) }
                         ) {
                             OutlinedTextField(
@@ -265,13 +270,19 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                                 verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 PortScanPreset.entries.forEach { preset ->
+                                    val presetLabel = when (preset) {
+                                        PortScanPreset.TOP_COMMON -> stringResource(R.string.tools_port_preset_common)
+                                        PortScanPreset.WEB_ADMIN -> stringResource(R.string.tools_port_preset_web)
+                                        PortScanPreset.SMART_HOME_IOT -> stringResource(R.string.tools_port_preset_iot)
+                                        PortScanPreset.WELL_KNOWN_256 -> stringResource(R.string.tools_port_preset_well_known)
+                                    }
                                     FilterChip(
                                         selected = selectedPreset == preset && customPorts.isBlank(),
                                         onClick = {
                                             selectedPreset = preset
                                             customPorts = ""
                                         },
-                                        label = { Text(preset.label, maxLines = 1) }
+                                        label = { Text(presetLabel, maxLines = 1) }
                                     )
                                 }
                             }
@@ -279,7 +290,7 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                             OutlinedTextField(
                                 value = customPorts,
                                 onValueChange = { customPorts = it },
-                                label = { Text("Optional custom ports (e.g. 22, 80, 443, 8000-8090)") },
+                                label = { Text(stringResource(R.string.tools_port_custom_hint)) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -311,7 +322,7 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = "Port ${res.port} • ${res.serviceName}",
+                                        text = stringResource(R.string.tools_port_item_fmt, res.port, res.serviceName),
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.Bold,
                                         color = SignalExcellent
@@ -341,15 +352,15 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                 ) {
                     item {
                         SectionCard(
-                            title = "mDNS / Bonjour & SSDP / UPnP Browser",
-                            subtitle = "Discovers routers, smart TVs, printers, NAS devices, Home Assistant & AirPlay/Cast endpoints."
+                            title = stringResource(R.string.tools_services_title),
+                            subtitle = stringResource(R.string.tools_services_subtitle)
                         ) {
                             Button(
                                 onClick = { viewModel.discoverServices() },
                                 enabled = !isDiscovering,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(if (isDiscovering) "Listening on multicast (4s)…" else stringResource(R.string.tools_discover_services))
+                                Text(if (isDiscovering) stringResource(R.string.tools_services_listening) else stringResource(R.string.tools_discover_services))
                             }
                             if (isDiscovering) {
                                 Spacer(Modifier.height(8.dp))
@@ -395,7 +406,7 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                 ) {
                     item {
                         SectionCard(
-                            title = "Ping, Jitter & Packet Loss Monitor",
+                            title = stringResource(R.string.tools_ping_title),
                             trailing = { pingStats?.let { GradeBadge(it.grade) } }
                         ) {
                             Row(
@@ -406,7 +417,7 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                                 OutlinedTextField(
                                     value = pingTarget,
                                     onValueChange = { pingTarget = it },
-                                    label = { Text("Host / IP") },
+                                    label = { Text(stringResource(R.string.tools_ping_host_hint)) },
                                     singleLine = true,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -439,9 +450,9 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                                 PingSparklineChart(samples = st.samples)
                                 Spacer(Modifier.height(8.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    MetricPill("Avg", st.avgMs?.let { "${"%.1f".format(Locale.US, it)} ms" } ?: "—", SignalExcellent, Modifier.weight(1f))
-                                    MetricPill("Jitter", st.jitterMs?.let { "${"%.1f".format(Locale.US, it)} ms" } ?: "—", WifiCyan, Modifier.weight(1f))
-                                    MetricPill("Loss", "${"%.0f".format(Locale.US, st.lossPercent)}%", if (st.lossPercent > 0) SignalCritical else SignalExcellent, Modifier.weight(1f))
+                                    MetricPill(stringResource(R.string.metric_avg), st.avgMs?.let { "${"%.1f".format(Locale.US, it)} ms" } ?: "—", SignalExcellent, Modifier.weight(1f))
+                                    MetricPill(stringResource(R.string.metric_jitter), st.jitterMs?.let { "${"%.1f".format(Locale.US, it)} ms" } ?: "—", WifiCyan, Modifier.weight(1f))
+                                    MetricPill(stringResource(R.string.metric_loss), "${"%.0f".format(Locale.US, st.lossPercent)}%", if (st.lossPercent > 0) SignalCritical else SignalExcellent, Modifier.weight(1f))
                                 }
                             }
                         }
@@ -449,13 +460,13 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
 
                     item {
                         SectionCard(
-                            title = "DNS Lookup & Resolver Race",
+                            title = stringResource(R.string.tools_dns_title),
                             trailing = { Icon(Icons.Default.Dns, contentDescription = null, tint = WifiCyan) }
                         ) {
                             OutlinedTextField(
                                 value = dnsDomain,
                                 onValueChange = { dnsDomain = it },
-                                label = { Text("Domain") },
+                                label = { Text(stringResource(R.string.tools_dns_domain_hint)) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -482,7 +493,7 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                                                 style = MaterialTheme.typography.titleSmall
                                             )
                                             Text(
-                                                text = res.resolvedIp ?: "Failed / Timeout",
+                                                text = res.resolvedIp ?: stringResource(R.string.tools_dns_failed),
                                                 style = MaterialTheme.typography.labelSmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -510,13 +521,13 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                 ) {
                     item {
                         SectionCard(
-                            title = "Wake-on-LAN (Magic Packet)",
+                            title = stringResource(R.string.tools_wol_title),
                             trailing = { Icon(Icons.Default.PowerSettingsNew, contentDescription = null, tint = SignalFair) }
                         ) {
                             OutlinedTextField(
                                 value = wolName,
                                 onValueChange = { wolName = it },
-                                label = { Text("Device Label (e.g. Home NAS)") },
+                                label = { Text(stringResource(R.string.tools_wol_label_hint)) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -524,7 +535,7 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                             OutlinedTextField(
                                 value = wolMac,
                                 onValueChange = { wolMac = it },
-                                label = { Text("MAC Address (AA:BB:CC:DD:EE:FF)") },
+                                label = { Text(stringResource(R.string.tools_wol_mac_hint)) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -532,7 +543,7 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                             OutlinedTextField(
                                 value = wolBroadcast,
                                 onValueChange = { wolBroadcast = it },
-                                label = { Text("Broadcast IP") },
+                                label = { Text(stringResource(R.string.tools_wol_broadcast_hint)) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -545,7 +556,7 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                             }
                             if (wolTargets.isNotEmpty()) {
                                 Spacer(Modifier.height(10.dp))
-                                Text("Saved WoL Targets", style = MaterialTheme.typography.labelMedium)
+                                Text(stringResource(R.string.tools_wol_saved), style = MaterialTheme.typography.labelMedium)
                                 wolTargets.forEach { t ->
                                     Row(
                                         modifier = Modifier
@@ -559,10 +570,10 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                                             Text(t.macAddress, style = MaterialTheme.typography.labelSmall)
                                         }
                                         FilledTonalButton(onClick = { viewModel.sendWol(t.name, t.macAddress, t.broadcastIp, t.port) }) {
-                                            Text("Wake")
+                                            Text(stringResource(R.string.tools_wol_wake))
                                         }
                                         IconButton(onClick = { viewModel.deleteWolTarget(t.macAddress) }) {
-                                            Icon(Icons.Default.Delete, contentDescription = "Delete", modifier = Modifier.size(18.dp))
+                                            Icon(Icons.Default.Delete, contentDescription = stringResource(R.string.delete), modifier = Modifier.size(18.dp))
                                         }
                                     }
                                 }
@@ -571,11 +582,11 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                     }
 
                     item {
-                        SectionCard(title = "IPv4 CIDR / Subnet Calculator") {
+                        SectionCard(title = stringResource(R.string.tools_cidr_title)) {
                             OutlinedTextField(
                                 value = cidrInput,
                                 onValueChange = { cidrInput = it },
-                                label = { Text("IP/Prefix (e.g. 10.0.10.5/22)") },
+                                label = { Text(stringResource(R.string.tools_cidr_hint)) },
                                 singleLine = true,
                                 modifier = Modifier.fillMaxWidth()
                             )
@@ -589,17 +600,17 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                             cidrInfo?.let { c ->
                                 Spacer(Modifier.height(8.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    MetricPill("Network", c.networkAddress, WifiCyan, Modifier.weight(1f))
-                                    MetricPill("Broadcast", c.broadcastAddress, SignalFair, Modifier.weight(1f))
+                                    MetricPill(stringResource(R.string.tools_cidr_network), c.networkAddress, WifiCyan, Modifier.weight(1f))
+                                    MetricPill(stringResource(R.string.tools_cidr_broadcast), c.broadcastAddress, SignalFair, Modifier.weight(1f))
                                 }
                                 Spacer(Modifier.height(6.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    MetricPill("Mask", c.subnetMask, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
-                                    MetricPill("Usable Hosts", "${c.usableHosts}", SignalExcellent, Modifier.weight(1f))
+                                    MetricPill(stringResource(R.string.tools_cidr_mask), c.subnetMask, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+                                    MetricPill(stringResource(R.string.tools_cidr_usable), "${c.usableHosts}", SignalExcellent, Modifier.weight(1f))
                                 }
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = "Range: ${c.firstUsableHost} – ${c.lastUsableHost} • Wildcard: ${c.wildcardMask}",
+                                    text = stringResource(R.string.tools_cidr_range_fmt, c.firstUsableHost, c.lastUsableHost, c.wildcardMask),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -609,8 +620,8 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
 
                     item {
                         SectionCard(
-                            title = "Public IP & ISP Info (On-Demand)",
-                            subtitle = "Never polled automatically — only queried when you tap below.",
+                            title = stringResource(R.string.tools_public_ip_title),
+                            subtitle = stringResource(R.string.tools_public_ip_subtitle),
                             trailing = { Icon(Icons.Default.Public, contentDescription = null, tint = WifiCyan) }
                         ) {
                             FilledTonalButton(
@@ -624,9 +635,9 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                                 if (info.error != null) {
                                     Text(info.error, color = SignalCritical, style = MaterialTheme.typography.bodySmall)
                                 } else {
-                                    Text("Public IP: ${info.ip}", style = MaterialTheme.typography.titleSmall, color = SignalExcellent)
+                                    Text(stringResource(R.string.tools_public_ip_value, info.ip), style = MaterialTheme.typography.titleSmall, color = SignalExcellent)
                                     Text(
-                                        "ISP: ${info.ispOrOrg} • ${info.city}, ${info.country}",
+                                        stringResource(R.string.tools_public_ip_isp, info.ispOrOrg, info.city, info.country),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )

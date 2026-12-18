@@ -85,24 +85,45 @@ fun WiCellNavHost(container: AppContainer) {
         }.toTypedArray()
     }
 
-    var hasPermissions by remember {
+    var hasLocationPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
                 PackageManager.PERMISSION_GRANTED
         )
     }
+    var hasPhoneStatePermission by remember {
+        mutableStateOf(
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) ==
+                PackageManager.PERMISSION_GRANTED
+        )
+    }
 
-    // Re-check runtime permission whenever returning from Android system Settings
+    // Re-check runtime permissions whenever returning from Android system Settings
     LifecycleResumeEffect(Unit) {
-        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
+        val locGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
-        if (granted != hasPermissions) {
-            hasPermissions = granted
-            if (granted) {
+        val phoneGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) ==
+            PackageManager.PERMISSION_GRANTED
+        var shouldRefresh = false
+        if (locGranted != hasLocationPermission) {
+            hasLocationPermission = locGranted
+            if (locGranted) {
                 container.locationProvider.startUpdates()
-                container.cellularEngine.startDisplayInfoListener()
-                viewModel.refreshNow()
+                shouldRefresh = true
             }
+        }
+        if (phoneGranted != hasPhoneStatePermission) {
+            hasPhoneStatePermission = phoneGranted
+            if (phoneGranted) {
+                container.cellularEngine.startDisplayInfoListener()
+                shouldRefresh = true
+            }
+        } else if (phoneGranted) {
+            // Keep per-SIM DisplayInfoListeners synced if SIM/eSIM state changed while backgrounded
+            container.cellularEngine.startDisplayInfoListener()
+        }
+        if (shouldRefresh) {
+            viewModel.refreshNow()
         }
         onPauseOrDispose {}
     }
@@ -110,12 +131,21 @@ fun WiCellNavHost(container: AppContainer) {
     val permLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
-        hasPermissions = results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
+        val locGranted = results[Manifest.permission.ACCESS_FINE_LOCATION] == true ||
             ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
             PackageManager.PERMISSION_GRANTED
-        if (hasPermissions) {
+        val phoneGranted = results[Manifest.permission.READ_PHONE_STATE] == true ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) ==
+            PackageManager.PERMISSION_GRANTED
+        hasLocationPermission = locGranted
+        hasPhoneStatePermission = phoneGranted
+        if (locGranted) {
             container.locationProvider.startUpdates()
+        }
+        if (phoneGranted) {
             container.cellularEngine.startDisplayInfoListener()
+        }
+        if (locGranted || phoneGranted) {
             viewModel.refreshNow()
         }
     }
@@ -149,7 +179,7 @@ fun WiCellNavHost(container: AppContainer) {
                 navigationIcon = {
                     if (currentRoute == "settings") {
                         IconButton(onClick = { navController.popBackStack() }) {
-                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+                            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                         }
                     }
                 },
@@ -192,7 +222,7 @@ fun WiCellNavHost(container: AppContainer) {
             composable(NavDest.LIVE.route) {
                 LiveDashboardScreen(
                     viewModel = viewModel,
-                    hasRequiredPermissions = hasPermissions,
+                    hasRequiredPermissions = hasLocationPermission && hasPhoneStatePermission,
                     onRequestPermissions = { permLauncher.launch(requiredPermissions) }
                 )
             }

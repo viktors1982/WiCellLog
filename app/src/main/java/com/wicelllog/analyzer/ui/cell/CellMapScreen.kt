@@ -1,6 +1,9 @@
 package com.wicelllog.analyzer.ui.cell
 
+import android.content.Context
 import android.graphics.Color as AndroidColor
+import android.graphics.DashPathEffect
+import androidx.core.content.ContextCompat
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +46,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -153,7 +157,7 @@ fun CellMapScreen(viewModel: MainViewModel) {
                                     text = if (c != null) {
                                         "${c.generation.shortLabel} ${c.bandInfo.bandName} • ${c.primarySignalDbm} dBm • CI ${c.ci}"
                                     } else {
-                                        "Waiting for cellular telemetry…"
+                                        stringResource(R.string.cell_waiting_telemetry)
                                     },
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.Bold
@@ -203,7 +207,7 @@ fun CellMapScreen(viewModel: MainViewModel) {
                         horizontalAlignment = Alignment.End
                     ) {
                         SmallFloatingActionButton(onClick = { recenterTrigger++ }) {
-                            Icon(Icons.Default.MyLocation, contentDescription = "Center map")
+                            Icon(Icons.Default.MyLocation, contentDescription = stringResource(R.string.cell_center_map))
                         }
                         FloatingActionButton(onClick = { viewModel.locateServingTowerNow() }) {
                             Icon(Icons.Default.Search, contentDescription = stringResource(R.string.cell_lookup_tower))
@@ -241,7 +245,7 @@ fun CellMapScreen(viewModel: MainViewModel) {
                         val c = cell
                         SectionCard(
                             title = stringResource(R.string.cell_serving_cell),
-                            subtitle = if (c != null) "${c.operatorName} • ${c.generation.shortLabel} • ${c.bandInfo.frequencyLabel}" else "No cell lock",
+                            subtitle = if (c != null) "${c.operatorName} • ${c.generation.shortLabel} • ${c.bandInfo.frequencyLabel}" else stringResource(R.string.cell_no_lock),
                             trailing = { if (c != null) GradeBadge(c.grade) }
                         ) {
                             if (c != null) {
@@ -265,7 +269,7 @@ fun CellMapScreen(viewModel: MainViewModel) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     MetricPill("ARFCN", if (c.earfcnOrArfcn >= 0) "${c.earfcnOrArfcn}" else "—", MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
                                     MetricPill("BW", c.bandwidthKhz?.let { "${it / 1000} MHz" } ?: "—", MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
-                                    MetricPill("TA Distance", c.estimatedTaDistanceMeters?.let { "~${it.toInt()} m" } ?: "—", SignalFair, Modifier.weight(1f))
+                                    MetricPill(stringResource(R.string.cell_ta_distance), c.estimatedTaDistanceMeters?.let { "~${it.toInt()} m" } ?: "—", SignalFair, Modifier.weight(1f))
                                 }
                                 Spacer(Modifier.height(10.dp))
                                 Button(
@@ -290,7 +294,7 @@ fun CellMapScreen(viewModel: MainViewModel) {
                     if (neighbors.isEmpty()) {
                         item {
                             Text(
-                                text = "No neighbor cells reported by modem right now.",
+                                text = stringResource(R.string.cell_no_neighbors),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -348,8 +352,8 @@ fun CellMapScreen(viewModel: MainViewModel) {
                 ) {
                     item {
                         SectionCard(
-                            title = "Local Cell Tower Database ($totalTowerCount)",
-                            subtitle = "Combines BeaconDB lookups, on-device RF triangulated sites, and imported OpenCelliD CSV snapshots."
+                            title = stringResource(R.string.cell_local_db_title, totalTowerCount),
+                            subtitle = stringResource(R.string.cell_local_db_subtitle)
                         ) {
                             Button(
                                 onClick = { csvPicker.launch(arrayOf("text/*", "application/csv", "*/*")) },
@@ -381,12 +385,18 @@ fun CellMapScreen(viewModel: MainViewModel) {
                                     )
                                 }
                                 Text(
-                                    text = "MCC/MNC ${t.mcc}/${t.mnc} • LAC/TAC ${t.lacOrTac} • Range ${t.rangeMeters} m",
+                                    text = stringResource(R.string.cell_tower_meta_fmt, t.mcc, t.mnc, t.lacOrTac, t.rangeMeters),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                                 Text(
-                                    text = "${"%.5f".format(Locale.US, t.latitude)}, ${"%.5f".format(Locale.US, t.longitude)} (${t.sampleCount} samples)",
+                                    text = pluralStringResource(
+                                        R.plurals.cell_tower_coords_samples,
+                                        t.sampleCount,
+                                        "%.5f".format(Locale.US, t.latitude),
+                                        "%.5f".format(Locale.US, t.longitude),
+                                        t.sampleCount
+                                    ),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = SignalExcellent
                                 )
@@ -399,13 +409,14 @@ fun CellMapScreen(viewModel: MainViewModel) {
     }
 }
 
-private class PersistentMapOverlays(map: MapView) {
+private class PersistentMapOverlays(context: Context, map: MapView) {
     val trackLines = mutableListOf<Polyline>()
     val nearbyMarkers = mutableMapOf<String, Marker>()
     val taCircle = Polygon(map).apply {
         fillPaint.color = AndroidColor.argb(28, 56, 189, 248)
-        outlinePaint.color = AndroidColor.argb(180, 56, 189, 248)
-        outlinePaint.strokeWidth = 3f
+        outlinePaint.color = AndroidColor.argb(195, 56, 189, 248)
+        outlinePaint.strokeWidth = 3.5f
+        outlinePaint.pathEffect = DashPathEffect(floatArrayOf(18f, 10f), 0f)
     }
     val rangeCircle = Polygon(map).apply {
         fillPaint.color = AndroidColor.argb(24, 46, 229, 157)
@@ -418,9 +429,11 @@ private class PersistentMapOverlays(map: MapView) {
     }
     val servingTowerMarker = Marker(map).apply {
         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+        ContextCompat.getDrawable(context, R.drawable.ic_map_serving_tower)?.mutate()?.let { icon = it }
     }
     val deviceMarker = Marker(map).apply {
         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+        ContextCompat.getDrawable(context, R.drawable.ic_map_device_dot)?.mutate()?.let { icon = it }
     }
     var lastTrackSignature: Int = 0
 }
@@ -447,21 +460,40 @@ private fun OsmCellTowerMap(
             controller.setCenter(GeoPoint(56.9496, 24.1052))
         }
     }
-    val holders = remember(mapView) { PersistentMapOverlays(mapView) }
+    val holders = remember(mapView) { PersistentMapOverlays(context, mapView) }
     var lastHandledRecenter by remember { mutableIntStateOf(0) }
     var hasAutoCenteredOnGps by remember { mutableStateOf(false) }
 
     DisposableEffect(lifecycleOwner, mapView) {
+        var mapResumed = false
+        fun resumeMap() {
+            if (!mapResumed) {
+                mapView.onResume()
+                mapResumed = true
+            }
+        }
+        fun pauseMap() {
+            if (mapResumed) {
+                mapView.onPause()
+                mapResumed = false
+            }
+        }
+
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_RESUME -> mapView.onResume()
-                Lifecycle.Event.ON_PAUSE -> mapView.onPause()
+                Lifecycle.Event.ON_RESUME -> resumeMap()
+                Lifecycle.Event.ON_PAUSE -> pauseMap()
                 else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
+        // Ensure onResume() runs immediately when composing while Activity is already RESUMED
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            resumeMap()
+        }
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+            pauseMap()
             mapView.onDetach()
         }
     }
@@ -512,10 +544,11 @@ private fun OsmCellTowerMap(
                 if (existing == null) {
                     val m = Marker(map).apply {
                         position = geo
-                        title = "${t.radio} Tower CI ${t.cellId}"
+                        title = context.getString(R.string.map_nearby_tower_title, t.radio, t.cellId)
                         snippet = "MCC/MNC ${t.mcc}/${t.mnc} • LAC ${t.lacOrTac} (${t.source})"
                         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
-                        alpha = 0.65f
+                        ContextCompat.getDrawable(context, R.drawable.ic_map_nearby_tower)?.mutate()?.let { icon = it }
+                        alpha = 0.80f
                     }
                     holders.nearbyMarkers[t.towerKey] = m
                     map.overlays.add(m)
@@ -549,9 +582,18 @@ private fun OsmCellTowerMap(
                     map.overlays.remove(holders.linkLine)
                 }
 
+                val radioBandLabel = listOfNotNull(
+                    servingCell?.generation?.shortLabel ?: tower.radio,
+                    servingCell?.bandInfo?.bandName?.takeIf { it.isNotBlank() }
+                ).joinToString(" ")
                 holders.servingTowerMarker.position = towerGeo
-                holders.servingTowerMarker.title = "Serving Tower • ${servingCell?.generation?.shortLabel ?: tower.radio} ${servingCell?.bandInfo?.bandName ?: ""}"
-                holders.servingTowerMarker.snippet = "CI ${tower.cellId} • LAC ${tower.lacOrTac} • Source: ${tower.source.label}"
+                holders.servingTowerMarker.title = context.getString(R.string.map_serving_tower_title, radioBandLabel)
+                holders.servingTowerMarker.snippet = context.getString(
+                    R.string.map_serving_tower_snippet,
+                    tower.cellId,
+                    tower.lacOrTac,
+                    tower.source.label
+                )
                 if (!map.overlays.contains(holders.servingTowerMarker)) map.overlays.add(holders.servingTowerMarker)
             } else {
                 map.overlays.remove(holders.rangeCircle)
@@ -562,8 +604,12 @@ private fun OsmCellTowerMap(
             // 5. Device Marker (updated in-place)
             if (devGeo != null) {
                 holders.deviceMarker.position = devGeo
-                holders.deviceMarker.title = "Your Device"
-                holders.deviceMarker.snippet = "Accuracy ±${deviceLoc.accuracyMeters.toInt()} m (${deviceLoc.provider})"
+                holders.deviceMarker.title = context.getString(R.string.map_device_title)
+                holders.deviceMarker.snippet = context.getString(
+                    R.string.map_device_snippet,
+                    deviceLoc.accuracyMeters.toInt(),
+                    deviceLoc.provider
+                )
                 if (!map.overlays.contains(holders.deviceMarker)) map.overlays.add(holders.deviceMarker)
             } else {
                 map.overlays.remove(holders.deviceMarker)

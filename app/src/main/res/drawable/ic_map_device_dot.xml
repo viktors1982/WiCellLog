@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Translucent GPS halo -->
+    <path
+        android:fillColor="#4438BDF8"
+        android:pathData="M12,1 A11,11 0 1,0 12,23 A11,11 0 1,0 12,1 Z" />
+    <!-- Crisp white ring -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M12,5 A7,7 0 1,0 12,19 A7,7 0 1,0 12,5 Z" />
+    <!-- Vivid blue device core -->
+    <path
+        android:fillColor="#0284C7"
+        android:pathData="M12,7 A5,5 0 1,0 12,17 A5,5 0 1,0 12,7 Z" />
+</vector>

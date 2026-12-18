@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="26dp"
+    android:height="26dp"
+    android:viewportWidth="26"
+    android:viewportHeight="26">
+    <!-- Subdued slate nearby tower pin -->
+    <path
+        android:fillColor="#64748B"
+        android:strokeColor="#E2E8F0"
+        android:strokeWidth="1.4"
+        android:pathData="M13,2 C8.58,2 5,5.58 5,10 C5,15.8 13,24 13,24 C13,24 21,15.8 21,10 C21,5.58 17.42,2 13,2 Z" />
+    <!-- Small white center dot -->
+    <path
+        android:fillColor="#F8FAFC"
+        android:pathData="M13,7.3 A2.7,2.7 0 1,0 13,12.7 A2.7,2.7 0 1,0 13,7.3 Z" />
+</vector>

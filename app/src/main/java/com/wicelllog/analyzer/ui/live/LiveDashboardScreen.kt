@@ -161,7 +161,10 @@ fun LiveDashboardScreen(
                 ) {
                     Icon(Icons.Default.Layers, contentDescription = stringResource(R.string.live_hud_toggle), modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(4.dp))
-                    Text(if (settings.floatingHudEnabled) "HUD ON" else "HUD")
+                    Text(
+                        if (settings.floatingHudEnabled) stringResource(R.string.live_hud_on)
+                        else stringResource(R.string.live_hud_off)
+                    )
                 }
 
                 OutlinedButton(onClick = { viewModel.refreshNow() }) {
@@ -195,13 +198,13 @@ fun LiveDashboardScreen(
                             modifier = Modifier.weight(1f)
                         )
                         MetricPill(
-                            label = "Band / Ch",
-                            value = "${wifi.band.label} • Ch ${wifi.channel}",
+                            label = stringResource(R.string.metric_band_ch),
+                            value = stringResource(R.string.wifi_band_channel_fmt, wifi.band.label, wifi.channel),
                             accent = WifiCyan,
                             modifier = Modifier.weight(1f)
                         )
                         MetricPill(
-                            label = "Width",
+                            label = stringResource(R.string.metric_width),
                             value = "${wifi.channelWidthMhz} MHz",
                             accent = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f)
@@ -233,7 +236,7 @@ fun LiveDashboardScreen(
                     )
                 } else {
                     Text(
-                        text = "Connect to a Wi-Fi network or open the Wi-Fi tab to scan nearby 2.4 / 5 / 6 GHz access points.",
+                        text = stringResource(R.string.live_wifi_disconnected_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -244,9 +247,10 @@ fun LiveDashboardScreen(
         // Cellular Live Telemetry Card
         item {
             val c = cell
+            val carrierFallback = stringResource(R.string.cell_carrier_fallback)
             SectionCard(
                 title = stringResource(R.string.live_cell_card),
-                subtitle = if (c != null) "${c.operatorName.ifBlank { "Carrier" }} • ${c.generation.shortLabel} • ${c.bandInfo.frequencyLabel}" else stringResource(R.string.not_connected),
+                subtitle = if (c != null) "${c.operatorName.ifBlank { carrierFallback }} • ${c.generation.shortLabel} • ${c.bandInfo.frequencyLabel}" else stringResource(R.string.not_connected),
                 trailing = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(Icons.Default.CellTower, contentDescription = null, tint = SignalExcellent)
@@ -298,13 +302,16 @@ fun LiveDashboardScreen(
                         )
                     }
                     Spacer(Modifier.height(6.dp))
+                    val towerDistStr = bearing?.let {
+                        stringResource(R.string.live_tower_dist_fmt, it.distanceMeters.toInt(), it.cardinalDirection)
+                    }
                     val towerSummary = buildString {
                         if (c.estimatedTaDistanceMeters != null) {
                             append("TA ~${c.estimatedTaDistanceMeters.toInt()} m")
                         }
-                        if (bearing != null) {
+                        if (towerDistStr != null) {
                             if (isNotEmpty()) append(" • ")
-                            append("Tower ${"%.0f".format(bearing!!.distanceMeters)}m ${bearing!!.cardinalDirection}")
+                            append(towerDistStr)
                         }
                         if (towerLoc != null) {
                             if (isNotEmpty()) append(" • ")
@@ -320,7 +327,7 @@ fun LiveDashboardScreen(
                     }
                 } else {
                     Text(
-                        text = "No active cellular registration detected (or grant Location/Phone permissions).",
+                        text = stringResource(R.string.live_cell_disconnected_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -346,13 +353,13 @@ fun LiveDashboardScreen(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     MetricPill(
-                        label = "Downlink (Rx)",
+                        label = stringResource(R.string.metric_downlink),
                         value = formatKbps(latestTp?.rxKbps ?: 0.0),
                         accent = SignalExcellent,
                         modifier = Modifier.weight(1f)
                     )
                     MetricPill(
-                        label = "Uplink (Tx)",
+                        label = stringResource(R.string.metric_uplink),
                         value = formatKbps(latestTp?.txKbps ?: 0.0),
                         accent = WifiCyan,
                         modifier = Modifier.weight(1f)
@@ -365,7 +372,7 @@ fun LiveDashboardScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        if (isCheckingBottleneck) "Testing Router vs WAN latency…"
+                        if (isCheckingBottleneck) stringResource(R.string.live_lag_testing)
                         else stringResource(R.string.live_lag_check)
                     )
                 }

@@ -99,7 +99,7 @@ fun OnboardingSheet(
                 TextButton(onClick = onFinish) {
                     Text(stringResource(R.string.onboarding_skip))
                 }
-                Text("Step ${step + 1} / 3", style = MaterialTheme.typography.labelMedium)
+                Text(stringResource(R.string.onboarding_step_progress, step + 1, 3), style = MaterialTheme.typography.labelMedium)
                 Button(
                     onClick = {
                         if (step < 2) step++ else onFinish()

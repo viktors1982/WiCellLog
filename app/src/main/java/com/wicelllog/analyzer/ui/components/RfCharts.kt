@@ -30,9 +30,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.wicelllog.analyzer.R
 import com.wicelllog.analyzer.data.model.PingSample
 import com.wicelllog.analyzer.data.model.SignalGrade
 import com.wicelllog.analyzer.data.model.SignalPoint
@@ -167,6 +169,7 @@ fun WifiSpectrumGraph(
     )
     val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.3f)
     val textColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val hiddenLabel = stringResource(R.string.wifi_hidden_short)
 
     val (minFreq, maxFreq, tickChannels) = when (band) {
         WifiBand.BAND_2_4_GHZ -> Triple(2400f, 2495f, listOf(1, 3, 6, 9, 11, 13))
@@ -279,7 +282,7 @@ fun WifiSpectrumGraph(
                 textSize = apTextPx
                 isFakeBoldText = ap.isConnected
             }
-            val label = (ap.ssid.ifBlank { "<Hidden>" }).take(14)
+            val label = (ap.ssid.ifBlank { hiddenLabel }).take(14)
             val labelWidth = apPaint.measureText(label)
             val cx = ((leftX + rightX) / 2f - labelWidth / 2f).coerceIn(0f, (w - labelWidth).coerceAtLeast(0f))
             drawContext.canvas.nativeCanvas.drawText(label, cx, (peakY - 4.dp.toPx()).coerceAtLeast(apTextPx), apPaint)
@@ -301,8 +304,8 @@ fun DualSignalWaveformChart(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            LegendDot(color = WifiCyan, label = "Wi-Fi (dBm)")
-            LegendDot(color = SignalExcellent, label = "Cellular (dBm)")
+            LegendDot(color = WifiCyan, label = stringResource(R.string.chart_legend_wifi))
+            LegendDot(color = SignalExcellent, label = stringResource(R.string.chart_legend_cellular))
         }
         Spacer(Modifier.height(6.dp))
         Canvas(

@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name">WiCellLog</string>
 
     <!-- Bottom Navigation -->
@@ -12,32 +12,45 @@
 
     <!-- Common -->
     <string name="refresh">Refresh</string>
-    <string name="scan">Scan</string>
     <string name="stop">Stop</string>
-    <string name="start">Start</string>
     <string name="save">Save</string>
-    <string name="cancel">Cancel</string>
     <string name="clear">Clear</string>
-    <string name="export">Export</string>
-    <string name="import_label">Import</string>
+    <string name="delete">Delete</string>
+    <string name="cd_back">Back</string>
+    <string name="filter_all">All</string>
     <string name="grant_permissions">Grant Permissions</string>
     <string name="permission_needed_title">Location &amp; Phone Permissions Required</string>
     <string name="permission_needed_desc">Android requires Fine Location and Phone State permissions to inspect Wi-Fi SSID/BSSID, nearby access points, 5G/LTE cell IDs, and map cell towers.</string>
     <string name="not_connected">Not Connected</string>
-    <string name="unknown">Unknown</string>
-    <string name="none">None</string>
+
+    <!-- Charts -->
+    <string name="chart_legend_wifi">Wi-Fi (dBm)</string>
+    <string name="chart_legend_cellular">Cellular (dBm)</string>
 
     <!-- Live Dashboard -->
-    <string name="live_title">Live RF Monitor</string>
     <string name="live_wifi_card">Wi-Fi Link</string>
     <string name="live_cell_card">Cellular Radio</string>
     <string name="live_waveform_title">Signal Timeline (dBm)</string>
     <string name="live_throughput_title">Live Throughput &amp; Bottleneck</string>
     <string name="live_lag_check">Check Local vs WAN Lag</string>
+    <string name="live_lag_testing">Testing Router vs WAN latency…</string>
     <string name="live_drive_test_start">Start Drive-Test Log</string>
     <string name="live_drive_test_stop">Stop Logging</string>
     <string name="live_hud_toggle">Floating RF HUD</string>
+    <string name="live_hud_on">HUD ON</string>
+    <string name="live_hud_off">HUD</string>
     <string name="live_recent_events">Recent RF Events</string>
+    <string name="live_wifi_disconnected_hint">Connect to a Wi-Fi network or open the Wi-Fi tab to scan nearby 2.4 / 5 / 6 GHz access points.</string>
+    <string name="live_cell_disconnected_hint">No active cellular registration detected (or grant Location/Phone permissions).</string>
+    <string name="live_tower_dist_fmt">Tower %1$d m %2$s</string>
+    <string name="cell_carrier_fallback">Carrier</string>
+    <string name="metric_band_ch">Band / Ch</string>
+    <string name="metric_width">Width</string>
+    <string name="metric_downlink">Downlink (Rx)</string>
+    <string name="metric_uplink">Uplink (Tx)</string>
+    <string name="metric_avg">Avg</string>
+    <string name="metric_jitter">Jitter</string>
+    <string name="metric_loss">Loss</string>
 
     <!-- Wi-Fi Analyzer -->
     <string name="wifi_tab_spectrum">Spectrum</string>
@@ -45,26 +58,66 @@
     <string name="wifi_tab_security">Security</string>
     <string name="wifi_tab_walk">Walk Test</string>
     <string name="wifi_scan_now">Scan Wi-Fi</string>
+    <string name="wifi_ap_count_summary">%1$d APs • 2.4G: %2$d • 5G: %3$d • 6G: %4$d</string>
     <string name="wifi_throttle_note">Android limits foreground Wi-Fi scans to 4 every 2 min. Remaining: %1$d</string>
+    <string name="wifi_spectrum_title">%1$s Channel Spectrum</string>
+    <string name="wifi_spectrum_subtitle">Supports 20 / 40 / 80 / 160 / 320 MHz lobes</string>
     <string name="wifi_best_channels">Recommended Channels</string>
+    <string name="wifi_best_channels_subtitle">Least co-channel &amp; adjacent-channel overlap in %1$s</string>
+    <string name="wifi_channel_short">Ch %1$d</string>
+    <string name="wifi_band_channel_fmt">%1$s • Ch %2$d</string>
+    <string name="wifi_channel_freq">Channel %1$d (%2$d MHz)</string>
+    <string name="wifi_channel_score_aps">%1$d/100 (%2$d APs)</string>
     <string name="wifi_search_hint">Search SSID, BSSID, vendor…</string>
     <string name="wifi_mesh_groups">Mesh / Multi-AP Groups</string>
+    <plurals name="wifi_mesh_group_item">
+        <item quantity="one">%1$s — %2$d node (%3$s) • peak %4$d dBm</item>
+        <item quantity="other">%1$s — %2$d nodes (%3$s) • peak %4$d dBm</item>
+    </plurals>
+    <string name="wifi_hidden_ssid">&lt;Hidden SSID&gt;</string>
+    <string name="wifi_hidden_short">&lt;Hidden&gt;</string>
     <string name="wifi_security_summary">Security &amp; Rogue AP Audit</string>
+    <string name="wifi_sec_weak_open">Weak / Open</string>
+    <string name="wifi_sec_wps">WPS Enabled</string>
+    <string name="wifi_sec_hidden">Hidden SSIDs</string>
+    <string name="wifi_sec_alerts">Alerts</string>
+    <string name="wifi_sec_clean">No Evil-Twin, mixed-encryption SSID anomalies, or deprecated WEP networks detected in current scan.</string>
+    <string name="wifi_sec_risky_aps">Open / Legacy / WPS Access Points</string>
+    <string name="wifi_wps_on">WPS ON</string>
+    <string name="wifi_walk_meter_title">Live Dead-Zone Signal Meter</string>
     <string name="wifi_walk_add_spot">Mark Room / Spot</string>
     <string name="wifi_walk_spot_hint">Spot label (e.g. Living Room)</string>
+    <string name="wifi_walk_recorded_title">Recorded Room Measurements (%1$d)</string>
 
     <!-- Cell & Map -->
     <string name="cell_tab_map">Tower Map</string>
     <string name="cell_tab_radio">Radio &amp; Cells</string>
     <string name="cell_tab_db">Towers DB</string>
     <string name="cell_lookup_tower">Locate Tower</string>
+    <string name="cell_center_map">Center map</string>
+    <string name="cell_waiting_telemetry">Waiting for cellular telemetry…</string>
+    <string name="cell_no_lock">No cell lock</string>
+    <string name="cell_ta_distance">TA Distance</string>
     <string name="cell_serving_cell">Serving Cell</string>
     <string name="cell_neighbor_cells">Neighbor &amp; Secondary Cells</string>
+    <string name="cell_no_neighbors">No neighbor cells reported by modem right now.</string>
     <string name="cell_sim_selector">SIM Slot</string>
-    <string name="cell_map_legend">Blue: Device • Green/Cyan: Serving Tower • Dashed: TA Radius • Track: RSRP</string>
+    <string name="cell_map_legend">Blue: Device • Green: Serving Tower • Gray: Nearby • Dashed: TA Radius • Track: RSRP</string>
     <string name="cell_tower_bearing">Bearing %1$d° (%2$s) • %3$s</string>
     <string name="cell_tower_unresolved">Tower location not yet resolved. Enable BeaconDB lookup, import OpenCelliD CSV, or walk/drive to triangulate.</string>
     <string name="cell_import_csv">Import OpenCelliD CSV</string>
+    <string name="cell_local_db_title">Local Cell Tower Database (%1$d)</string>
+    <string name="cell_local_db_subtitle">Combines BeaconDB lookups, on-device RF triangulated sites, and imported OpenCelliD CSV snapshots.</string>
+    <string name="cell_tower_meta_fmt">MCC/MNC %1$d/%2$d • LAC/TAC %3$d • Range %4$d m</string>
+    <plurals name="cell_tower_coords_samples">
+        <item quantity="one">%1$s, %2$s (%3$d sample)</item>
+        <item quantity="other">%1$s, %2$s (%3$d samples)</item>
+    </plurals>
+    <string name="map_nearby_tower_title">%1$s Tower CI %2$d</string>
+    <string name="map_serving_tower_title">Serving Tower • %1$s</string>
+    <string name="map_serving_tower_snippet">CI %1$d • LAC %2$d • Source: %3$s</string>
+    <string name="map_device_title">Your Device</string>
+    <string name="map_device_snippet">Accuracy ±%1$d m (%2$s)</string>
 
     <!-- Network Tools -->
     <string name="tools_tab_lan">LAN Scan</string>
@@ -72,18 +125,57 @@
     <string name="tools_tab_services">mDNS/UPnP</string>
     <string name="tools_tab_ping">Ping &amp; DNS</string>
     <string name="tools_tab_utils">WoL &amp; CIDR</string>
+    <string name="tools_lan_title">Non-Root LAN Subnet Scanner</string>
+    <string name="tools_lan_subtitle_connected">Local %1$s/%2$d • Gateway %3$s</string>
+    <string name="tools_lan_subtitle_disconnected">Connect to Wi-Fi to scan local subnet devices</string>
+    <string name="tools_lan_scanning_pct">Scanning subnet… %1$d%%</string>
+    <string name="tools_lan_description">Uses parallel ICMP + TCP connect probes + reverse DNS (Android 10–16 non-root safe). Tap any discovered host to run a deep Port Scan.</string>
+    <string name="tools_lan_open_ports">Open: %1$s</string>
     <string name="tools_scan_lan">Scan Subnet</string>
+    <string name="tools_port_title">TCP Port Scanner &amp; Service Banner Grabber</string>
     <string name="tools_port_scan_start">Scan Ports</string>
     <string name="tools_port_target_hint">Target IP or hostname</string>
+    <string name="tools_port_custom_hint" tools:ignore="TypographyDashes">Optional custom ports (e.g. 22, 80, 443, 8000-8090)</string>
+    <string name="tools_port_item_fmt">Port %1$d • %2$s</string>
+    <string name="tools_port_preset_common">Top 25 Common</string>
+    <string name="tools_port_preset_web">Web &amp; Admin</string>
+    <string name="tools_port_preset_iot">Smart Home &amp; IoT</string>
+    <string name="tools_port_preset_well_known">Ports 1–1024</string>
+    <string name="tools_services_title">mDNS / Bonjour &amp; SSDP / UPnP Browser</string>
+    <string name="tools_services_subtitle">Discovers routers, smart TVs, printers, NAS devices, Home Assistant &amp; AirPlay/Cast endpoints.</string>
+    <string name="tools_services_listening">Listening on multicast (4s)…</string>
     <string name="tools_discover_services">Discover mDNS &amp; SSDP</string>
+    <string name="tools_ping_title">Ping, Jitter &amp; Packet Loss Monitor</string>
+    <string name="tools_ping_host_hint">Host / IP</string>
     <string name="tools_ping_start">Start Ping</string>
+    <string name="tools_dns_title">DNS Lookup &amp; Resolver Race</string>
+    <string name="tools_dns_domain_hint">Domain</string>
     <string name="tools_dns_race">Run DNS Benchmark</string>
+    <string name="tools_dns_failed">Failed / Timeout</string>
+    <string name="tools_wol_title">Wake-on-LAN (Magic Packet)</string>
+    <string name="tools_wol_label_hint">Device Label (e.g. Home NAS)</string>
+    <string name="tools_wol_mac_hint">MAC Address (AA:BB:CC:DD:EE:FF)</string>
+    <string name="tools_wol_broadcast_hint">Broadcast IP</string>
+    <string name="tools_wol_saved">Saved WoL Targets</string>
+    <string name="tools_wol_wake">Wake</string>
     <string name="tools_wol_send">Send Magic Packet</string>
+    <string name="tools_cidr_title">IPv4 CIDR / Subnet Calculator</string>
+    <string name="tools_cidr_hint">IP/Prefix (e.g. 10.0.10.5/22)</string>
     <string name="tools_cidr_calc">Calculate Subnet</string>
+    <string name="tools_cidr_network">Network</string>
+    <string name="tools_cidr_broadcast">Broadcast</string>
+    <string name="tools_cidr_mask">Mask</string>
+    <string name="tools_cidr_usable">Usable Hosts</string>
+    <string name="tools_cidr_range_fmt">Range: %1$s – %2$s • Wildcard: %3$s</string>
+    <string name="tools_public_ip_title">Public IP &amp; ISP Info (On-Demand)</string>
+    <string name="tools_public_ip_subtitle">Never polled automatically — only queried when you tap below.</string>
     <string name="tools_public_ip_check">Check Public IP (On-Demand)</string>
+    <string name="tools_public_ip_value">Public IP: %1$s</string>
+    <string name="tools_public_ip_isp">ISP: %1$s • %2$s, %3$s</string>
 
     <!-- Logs & Export -->
     <string name="logs_title">Drive-Test Logs &amp; Exports</string>
+    <string name="logs_export_subtitle">Export all logged RF samples &amp; mapped towers for spreadsheets, QGIS, or Google Earth.</string>
     <string name="logs_sessions">Recorded Sessions</string>
     <string name="logs_events">RF Handoff &amp; Roaming Log</string>
     <string name="logs_export_csv">Export CSV</string>
@@ -91,9 +183,14 @@
     <string name="logs_export_geojson">Export GeoJSON</string>
     <string name="logs_export_kml">Export Google Earth KML</string>
     <string name="logs_no_sessions">No sessions recorded yet. Start a Drive-Test log from the Live tab.</string>
+    <plurals name="logs_session_meta">
+        <item quantity="one">%1$s • %2$d sample</item>
+        <item quantity="other">%1$s • %2$d samples</item>
+    </plurals>
+    <string name="logs_share_kml">Share KML</string>
+    <string name="logs_session_stats">Cell avg %1$s dBm (min %2$s) • Wi-Fi avg %3$s dBm</string>
 
     <!-- Settings -->
-    <string name="settings_title">Settings</string>
     <string name="settings_appearance">Appearance &amp; Language</string>
     <string name="settings_theme">Theme</string>
     <string name="settings_theme_system">System (Material You)</string>
@@ -108,10 +205,19 @@
     <string name="settings_interval">Sampling Interval</string>
     <string name="settings_signal_alert">Low-Signal Alert Threshold</string>
     <string name="settings_retention">Log Retention (Days)</string>
+    <plurals name="settings_retention_value">
+        <item quantity="one">%1$s: %2$d day</item>
+        <item quantity="other">%1$s: %2$d days</item>
+    </plurals>
+    <string name="settings_days_short">%1$dd</string>
     <string name="settings_hud_section">Floating RF HUD</string>
     <string name="settings_hud_enable">Enable Floating RF HUD</string>
     <string name="settings_hud_clickthrough">Click-Through HUD (Non-Touchable)</string>
     <string name="settings_tower_section">Cell Tower Geolocation</string>
+    <plurals name="settings_towers_cached">
+        <item quantity="one">%1$d tower cached/imported locally</item>
+        <item quantity="other">%1$d towers cached/imported locally</item>
+    </plurals>
     <string name="settings_beacondb">BeaconDB Keyless Online Lookup</string>
     <string name="settings_beacondb_desc">Privacy-friendly public cell geolocation API (no API key required)</string>
     <string name="settings_opencellid_key">Optional OpenCelliD API Key</string>
@@ -122,6 +228,8 @@
     <string name="notif_channel_monitor">Live RF Telemetry</string>
     <string name="notif_channel_alerts">RF Signal Alerts</string>
     <string name="notif_monitor_title">WiCellLog Active</string>
+    <string name="notif_initializing">Initializing RF sensors…</string>
+    <string name="notif_alert_title">WiCellLog RF Alert</string>
     <string name="notif_action_stop">Stop</string>
     <string name="notif_action_hide_hud">Hide HUD</string>
 
@@ -129,6 +237,7 @@
     <string name="onboarding_skip">Skip</string>
     <string name="onboarding_next">Next</string>
     <string name="onboarding_finish">Start Analyzing</string>
+    <string name="onboarding_step_progress">Step %1$d / %2$d</string>
     <string name="onboarding_step1_title">Wi-Fi 6E/7 &amp; 5G NR Analyzer</string>
     <string name="onboarding_step1_desc">Inspect 2.4/5/6 GHz Wi-Fi spectrum, find least-congested channels, audit WPA3/Rogue APs, and decode 5G SA/NSA &amp; LTE bands with zero ads or subscriptions.</string>
     <string name="onboarding_step2_title">Cell Tower Mapping &amp; LAN Toolkit</string>

@@ -81,7 +81,10 @@ class RfMonitorService : LifecycleService() {
             }
         }
 
-        val notification = buildMonitorNotification(getString(R.string.notif_monitor_title), "Initializing RF sensors…")
+        val notification = buildMonitorNotification(
+            getString(R.string.notif_monitor_title),
+            getString(R.string.notif_initializing)
+        )
         startForegroundSafely(notification)
         repo.setMonitorServiceRunning(true)
 
@@ -259,7 +262,7 @@ class RfMonitorService : LifecycleService() {
         val nm = getSystemService(NotificationManager::class.java)
         val notif = NotificationCompat.Builder(this, CHANNEL_ALERTS)
             .setSmallIcon(R.drawable.ic_stat_rf_monitor)
-            .setContentTitle("WiCellLog RF Alert")
+            .setContentTitle(getString(R.string.notif_alert_title))
             .setContentText(message)
             .setAutoCancel(true)
             .build()
@@ -286,7 +289,8 @@ class RfMonitorService : LifecycleService() {
 
         fun stop(context: Context) {
             // stopService() is always safe from background (QS Tile / BroadcastReceiver) on Android 8+
-            context.stopService(Intent(context, RfMonitorService::class.java))
+            val serviceIntent = Intent(context, RfMonitorService::class.java)
+            context.stopService(serviceIntent)
         }
     }
 }

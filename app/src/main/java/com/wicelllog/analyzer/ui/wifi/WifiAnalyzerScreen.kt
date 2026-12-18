@@ -45,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -105,7 +106,13 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
         ) {
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    text = "${aps.size} APs • 2.4G: ${aps.count { it.band == WifiBand.BAND_2_4_GHZ }} • 5G: ${aps.count { it.band == WifiBand.BAND_5_GHZ }} • 6G: ${aps.count { it.band == WifiBand.BAND_6_GHZ }}",
+                    text = stringResource(
+                        R.string.wifi_ap_count_summary,
+                        aps.size,
+                        aps.count { it.band == WifiBand.BAND_2_4_GHZ },
+                        aps.count { it.band == WifiBand.BAND_5_GHZ },
+                        aps.count { it.band == WifiBand.BAND_6_GHZ }
+                    ),
                     style = MaterialTheme.typography.labelMedium
                 )
                 Text(
@@ -149,8 +156,8 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
 
                     item {
                         SectionCard(
-                            title = "${selectedBand.label} Channel Spectrum",
-                            subtitle = "Supports 20 / 40 / 80 / 160 / 320 MHz lobes"
+                            title = stringResource(R.string.wifi_spectrum_title, selectedBand.label),
+                            subtitle = stringResource(R.string.wifi_spectrum_subtitle)
                         ) {
                             WifiSpectrumGraph(aps = aps, band = selectedBand)
                         }
@@ -159,7 +166,7 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                     item {
                         SectionCard(
                             title = stringResource(R.string.wifi_best_channels),
-                            subtitle = "Least co-channel & adjacent-channel overlap in ${selectedBand.label}"
+                            subtitle = stringResource(R.string.wifi_best_channels_subtitle, selectedBand.label)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -167,7 +174,7 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                             ) {
                                 bestChannels.forEach { ch ->
                                     MetricPill(
-                                        label = "Ch ${ch.channel}",
+                                        label = stringResource(R.string.wifi_channel_short, ch.channel),
                                         value = "${ch.score}% • ${ch.overlappingApCount} AP",
                                         accent = SignalExcellent,
                                         modifier = Modifier.weight(1f)
@@ -193,12 +200,12 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = "Channel ${ch.channel} (${ch.frequencyMhz} MHz)" + if (ch.recommended) " ★" else "",
+                                        text = stringResource(R.string.wifi_channel_freq, ch.channel, ch.frequencyMhz) + if (ch.recommended) " ★" else "",
                                         style = MaterialTheme.typography.titleSmall,
                                         color = if (ch.recommended) SignalExcellent else MaterialTheme.colorScheme.onSurface
                                     )
                                     Text(
-                                        text = "${ch.score}/100 (${ch.overlappingApCount} APs)",
+                                        text = stringResource(R.string.wifi_channel_score_aps, ch.score, ch.overlappingApCount),
                                         style = MaterialTheme.typography.labelMedium
                                     )
                                 }
@@ -250,7 +257,7 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                         )
                         Spacer(Modifier.height(6.dp))
                         Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            FilterChip(selected = filterBand == null, onClick = { filterBand = null }, label = { Text("All") })
+                            FilterChip(selected = filterBand == null, onClick = { filterBand = null }, label = { Text(stringResource(R.string.filter_all)) })
                             FilterChip(selected = filterBand == WifiBand.BAND_2_4_GHZ, onClick = { filterBand = WifiBand.BAND_2_4_GHZ }, label = { Text("2.4G") })
                             FilterChip(selected = filterBand == WifiBand.BAND_5_GHZ, onClick = { filterBand = WifiBand.BAND_5_GHZ }, label = { Text("5G") })
                             FilterChip(selected = filterBand == WifiBand.BAND_6_GHZ, onClick = { filterBand = WifiBand.BAND_6_GHZ }, label = { Text("6G") })
@@ -262,7 +269,14 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                             SectionCard(title = stringResource(R.string.wifi_mesh_groups)) {
                                 audit.meshGroups.take(4).forEach { grp ->
                                     Text(
-                                        text = "${grp.ssid} — ${grp.apCount} nodes (${grp.bands.joinToString("/") { it.label }}) • peak ${grp.strongestRssiDbm} dBm",
+                                        text = pluralStringResource(
+                                            R.plurals.wifi_mesh_group_item,
+                                            grp.apCount,
+                                            grp.ssid,
+                                            grp.apCount,
+                                            grp.bands.joinToString("/") { it.label },
+                                            grp.strongestRssiDbm
+                                        ),
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                     Spacer(Modifier.height(4.dp))
@@ -289,8 +303,9 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
+                                        val hiddenSsidLabel = stringResource(R.string.wifi_hidden_ssid)
                                         Text(
-                                            text = (ap.ssid.ifBlank { "<Hidden SSID>" }) + if (ap.isConnected) " ●" else "",
+                                            text = (ap.ssid.ifBlank { hiddenSsidLabel }) + if (ap.isConnected) " ●" else "",
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.SemiBold
                                         )
@@ -312,7 +327,7 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    TagChip("${ap.band.label} Ch ${ap.channel}")
+                                    TagChip(stringResource(R.string.wifi_band_channel_fmt, ap.band.label, ap.channel))
                                     TagChip("${ap.channelWidthMhz} MHz")
                                     TagChip(ap.standard.label)
                                     TagChip(ap.security.label)
@@ -340,13 +355,13 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 MetricPill("WPA3 / OWE", "${audit.wpa3Count}", SignalExcellent, Modifier.weight(1f))
                                 MetricPill("WPA2", "${audit.wpa2Count}", WifiCyan, Modifier.weight(1f))
-                                MetricPill("Weak / Open", "${audit.weakOrOpenCount}", SignalCritical, Modifier.weight(1f))
+                                MetricPill(stringResource(R.string.wifi_sec_weak_open), "${audit.weakOrOpenCount}", SignalCritical, Modifier.weight(1f))
                             }
                             Spacer(Modifier.height(8.dp))
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                MetricPill("WPS Enabled", "${audit.wpsEnabledCount}", SignalFair, Modifier.weight(1f))
-                                MetricPill("Hidden SSIDs", "${audit.hiddenSsidCount}", MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
-                                MetricPill("Alerts", "${audit.rogueFindings.size}", if (audit.rogueFindings.isEmpty()) SignalExcellent else SignalCritical, Modifier.weight(1f))
+                                MetricPill(stringResource(R.string.wifi_sec_wps), "${audit.wpsEnabledCount}", SignalFair, Modifier.weight(1f))
+                                MetricPill(stringResource(R.string.wifi_sec_hidden), "${audit.hiddenSsidCount}", MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+                                MetricPill(stringResource(R.string.wifi_sec_alerts), "${audit.rogueFindings.size}", if (audit.rogueFindings.isEmpty()) SignalExcellent else SignalCritical, Modifier.weight(1f))
                             }
                         }
                     }
@@ -355,7 +370,7 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                         item {
                             Card(colors = CardDefaults.cardColors(containerColor = SignalExcellent.copy(alpha = 0.1f))) {
                                 Text(
-                                    text = "No Evil-Twin, mixed-encryption SSID anomalies, or deprecated WEP networks detected in current scan.",
+                                    text = stringResource(R.string.wifi_sec_clean),
                                     style = MaterialTheme.typography.bodyMedium,
                                     modifier = Modifier.padding(14.dp)
                                 )
@@ -393,7 +408,7 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                     }
                     if (openOrWps.isNotEmpty()) {
                         item {
-                            Text("Open / Legacy / WPS Access Points", style = MaterialTheme.typography.titleSmall)
+                            Text(stringResource(R.string.wifi_sec_risky_aps), style = MaterialTheme.typography.titleSmall)
                         }
                         items(openOrWps, key = { "sec_${it.bssid}_${it.frequencyMhz}" }) { ap ->
                             Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
@@ -404,8 +419,8 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Column(Modifier.weight(1f)) {
-                                        Text(ap.ssid.ifBlank { "<Hidden>" }, style = MaterialTheme.typography.titleSmall)
-                                        Text("${ap.security.label}${if (ap.hasWps) " • WPS ON" else ""}", style = MaterialTheme.typography.bodySmall, color = SignalFair)
+                                        Text(ap.ssid.ifBlank { stringResource(R.string.wifi_hidden_short) }, style = MaterialTheme.typography.titleSmall)
+                                        Text("${ap.security.label}${if (ap.hasWps) " • ${stringResource(R.string.wifi_wps_on)}" else ""}", style = MaterialTheme.typography.bodySmall, color = SignalFair)
                                     }
                                     Text("${ap.rssiDbm} dBm", style = MaterialTheme.typography.labelMedium)
                                 }
@@ -425,8 +440,8 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                 ) {
                     item {
                         SectionCard(
-                            title = "Live Dead-Zone Signal Meter",
-                            subtitle = if (wifi.isConnected) "${wifi.ssid} • Ch ${wifi.channel} (${wifi.band.label})" else "Not connected"
+                            title = stringResource(R.string.wifi_walk_meter_title),
+                            subtitle = if (wifi.isConnected) "${wifi.ssid} • ${stringResource(R.string.wifi_channel_short, wifi.channel)} (${wifi.band.label})" else stringResource(R.string.not_connected)
                         ) {
                             Text(
                                 text = if (wifi.isConnected) "${wifi.rssiDbm} dBm ($score%)" else "— dBm",
@@ -472,7 +487,7 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text("Recorded Room Measurements (${walkPoints.size})", style = MaterialTheme.typography.titleSmall)
+                                Text(stringResource(R.string.wifi_walk_recorded_title, walkPoints.size), style = MaterialTheme.typography.titleSmall)
                                 IconButton(onClick = { viewModel.clearWalkSpots() }) {
                                     Icon(Icons.Default.DeleteOutline, contentDescription = stringResource(R.string.clear))
                                 }
@@ -490,7 +505,7 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                                     Column(Modifier.weight(1f)) {
                                         Text(pt.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                                         Text(
-                                            "${pt.ssid} • ${pt.band.label} Ch ${pt.channel} • ${pt.linkSpeedMbps} Mbps",
+                                            "${pt.ssid} • ${stringResource(R.string.wifi_band_channel_fmt, pt.band.label, pt.channel)} • ${pt.linkSpeedMbps} Mbps",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = MaterialTheme.colorScheme.onSurfaceVariant
                                         )
