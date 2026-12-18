@@ -128,8 +128,8 @@ fun IotAndUpnpSecurityTab(viewModel: MainViewModel) {
                     } else {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             MetricPill("WAN IP", rep.externalIpAddress.ifBlank { "—" }, WifiCyan, Modifier.weight(1.2f))
-                            MetricPill("Forwards", "${rep.mappings.size}", if (rep.mappings.isEmpty()) SignalExcellent else SignalFair, Modifier.weight(0.9f))
-                            MetricPill("High Risk", "${rep.highRiskCount}", if (rep.highRiskCount == 0) SignalExcellent else SignalCritical, Modifier.weight(0.9f))
+                            MetricPill(stringResource(R.string.apex_lbl_forwards), "${rep.mappings.size}", if (rep.mappings.isEmpty()) SignalExcellent else SignalFair, Modifier.weight(0.9f))
+                            MetricPill(stringResource(R.string.apex_lbl_high_risk), "${rep.highRiskCount}", if (rep.highRiskCount == 0) SignalExcellent else SignalCritical, Modifier.weight(0.9f))
                         }
                         Spacer(Modifier.height(6.dp))
                         if (rep.mappings.isEmpty()) {
@@ -166,7 +166,7 @@ fun IotAndUpnpSecurityTab(viewModel: MainViewModel) {
                 cameraReport?.let { rep ->
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = "Scanned ${rep.scannedHosts} host(s) • ONVIF replies: ${rep.onvifResponderCount}",
+                        text = stringResource(R.string.apex_cam_scanned_fmt, rep.scannedHosts, rep.onvifResponderCount),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -185,7 +185,7 @@ fun IotAndUpnpSecurityTab(viewModel: MainViewModel) {
                                         color = c
                                     )
                                     Text(
-                                        text = "Signals: ${cam.detectedVia.joinToString(" • ")}",
+                                        text = stringResource(R.string.apex_cam_signals_fmt, cam.detectedVia.joinToString(" • ")),
                                         style = MaterialTheme.typography.labelSmall
                                     )
                                     if (cam.rtspBanner.isNotBlank()) {
@@ -232,9 +232,9 @@ fun IotAndUpnpSecurityTab(viewModel: MainViewModel) {
                 iotAudit?.let { rep ->
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MetricPill("Targets", "${rep.scannedTargets}", WifiCyan, Modifier.weight(1f))
-                        MetricPill("Findings", "${rep.findings.size}", if (rep.findings.isEmpty()) SignalExcellent else SignalFair, Modifier.weight(1f))
-                        MetricPill("CVE Hits", "${rep.cveMatches.size}", if (rep.cveMatches.isEmpty()) SignalExcellent else SignalCritical, Modifier.weight(1f))
+                        MetricPill(stringResource(R.string.apex_lbl_targets), "${rep.scannedTargets}", WifiCyan, Modifier.weight(1f))
+                        MetricPill(stringResource(R.string.apex_lbl_findings), "${rep.findings.size}", if (rep.findings.isEmpty()) SignalExcellent else SignalFair, Modifier.weight(1f))
+                        MetricPill(stringResource(R.string.apex_lbl_cve_hits), "${rep.cveMatches.size}", if (rep.cveMatches.isEmpty()) SignalExcellent else SignalCritical, Modifier.weight(1f))
                     }
                     Spacer(Modifier.height(6.dp))
                     if (rep.findings.isEmpty() && rep.cveMatches.isEmpty()) {
@@ -259,7 +259,7 @@ fun IotAndUpnpSecurityTab(viewModel: MainViewModel) {
                                     Column(Modifier.padding(8.dp)) {
                                         Text("${cve.cveId} • ${cve.product} (${cve.hostOrSource})", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold, color = SignalCritical)
                                         Text(cve.description, style = MaterialTheme.typography.labelSmall)
-                                        Text("Fix: ${cve.remediation}", style = MaterialTheme.typography.labelSmall, color = SignalExcellent)
+                                        Text(stringResource(R.string.apex_lbl_fix_fmt, cve.remediation), style = MaterialTheme.typography.labelSmall, color = SignalExcellent)
                                     }
                                 }
                                 Spacer(Modifier.height(4.dp))
@@ -312,7 +312,7 @@ fun IotAndUpnpSecurityTab(viewModel: MainViewModel) {
                     )
                     if (d.driftTypes.isNotEmpty() && GatewayDriftType.STABLE_MATCH !in d.driftTypes) {
                         Text(
-                            text = "Events: ${d.driftTypes.joinToString(", ") { it.name }}",
+                            text = stringResource(R.string.apex_lbl_events_fmt, d.driftTypes.joinToString(", ") { it.name }),
                             style = MaterialTheme.typography.labelSmall,
                             color = if (d.isSuspicious) SignalCritical else WifiCyan
                         )
@@ -348,7 +348,7 @@ fun IotAndUpnpSecurityTab(viewModel: MainViewModel) {
                     Text(localizedClientIsolation(iso), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, color = c)
                     if (iso.exposedSiblingIps.isNotEmpty()) {
                         Text(
-                            text = "Peers: ${iso.exposedSiblingIps.joinToString(", ")}",
+                            text = stringResource(R.string.apex_lbl_peers_fmt, iso.exposedSiblingIps.joinToString(", ")),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -411,8 +411,8 @@ fun DeepSecAndBleTab(viewModel: MainViewModel) {
                 hardening?.let { rep ->
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MetricPill("Score", "${rep.score}/100", if (rep.score >= 80) SignalExcellent else SignalFair, Modifier.weight(1f))
-                        MetricPill("User CAs", "${rep.userInstalledCaCount}", if (rep.userInstalledCaCount == 0) SignalExcellent else SignalCritical, Modifier.weight(1f))
+                        MetricPill(stringResource(R.string.apex_lbl_score), "${rep.score}/100", if (rep.score >= 80) SignalExcellent else SignalFair, Modifier.weight(1f))
+                        MetricPill(stringResource(R.string.apex_lbl_user_cas), "${rep.userInstalledCaCount}", if (rep.userInstalledCaCount == 0) SignalExcellent else SignalCritical, Modifier.weight(1f))
                         MetricPill("VPN", if (rep.vpnActive) "ON" else "OFF", if (rep.vpnActive) SignalExcellent else WifiCyan, Modifier.weight(1f))
                     }
                     Spacer(Modifier.height(6.dp))
@@ -479,12 +479,13 @@ fun DeepSecAndBleTab(viewModel: MainViewModel) {
                             Text(stringResource(R.string.apex_ble_none), style = MaterialTheme.typography.bodySmall, color = SignalExcellent)
                         } else {
                             trackers.take(10).forEach { dev ->
-                                Text(
-                                    text = "⚠ ${dev.trackerType.label} • ${dev.rssiDbm} dBm • ${dev.address}${if (dev.isRandomizedAddress) " (Rotating MAC)" else ""}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    fontWeight = FontWeight.Bold,
-                                    color = SignalCritical
-                                )
+                            val rotatingSuffix = if (dev.isRandomizedAddress) " (${stringResource(R.string.apex_val_rotating_mac)})" else ""
+                            Text(
+                                text = "⚠ ${dev.trackerType.label} • ${dev.rssiDbm} dBm • ${dev.address}$rotatingSuffix",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = SignalCritical
+                            )
                             }
                         }
                         if (rep.devices.isNotEmpty()) {
@@ -552,7 +553,7 @@ fun DeepSecAndBleTab(viewModel: MainViewModel) {
                             Text("OCSP AIA: ${r.ocspResponderUrl}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                         if (r.certChainSubjects.isNotEmpty()) {
-                            Text("Chain: ${r.certChainSubjects.joinToString(" → ")}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            Text(stringResource(R.string.apex_tls_chain_fmt, r.certChainSubjects.joinToString(" → ")), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
                     }
                 }
@@ -590,9 +591,9 @@ fun DeepSecAndBleTab(viewModel: MainViewModel) {
                         Text(d.error, style = MaterialTheme.typography.bodySmall, color = SignalCritical)
                     } else {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            MetricPill("MTA-STS", d.mtaStsPolicyMode.ifBlank { if (d.hasMtaStsDns) "DNS" else "None" }, if (d.mtaStsPolicyMode == "enforce") SignalExcellent else SignalFair, Modifier.weight(1f))
-                            MetricPill("DANE TLSA", if (d.hasTlsaDaneRecord) "Present" else "None", if (d.hasTlsaDaneRecord) SignalExcellent else MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
-                            MetricPill("security.txt", if (d.hasSecurityTxt) "Found" else "None", if (d.hasSecurityTxt) SignalExcellent else SignalFair, Modifier.weight(1f))
+                            MetricPill("MTA-STS", d.mtaStsPolicyMode.ifBlank { if (d.hasMtaStsDns) "DNS" else stringResource(R.string.apex_val_none) }, if (d.mtaStsPolicyMode == "enforce") SignalExcellent else SignalFair, Modifier.weight(1f))
+                            MetricPill("DANE TLSA", if (d.hasTlsaDaneRecord) stringResource(R.string.apex_domain_present) else stringResource(R.string.apex_val_none), if (d.hasTlsaDaneRecord) SignalExcellent else MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
+                            MetricPill("security.txt", if (d.hasSecurityTxt) stringResource(R.string.apex_domain_found) else stringResource(R.string.apex_val_none), if (d.hasSecurityTxt) SignalExcellent else SignalFair, Modifier.weight(1f))
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(
@@ -600,8 +601,11 @@ fun DeepSecAndBleTab(viewModel: MainViewModel) {
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (d.tlsaRecordSummary.isNotBlank()) {
+                            Text(d.tlsaRecordSummary, style = MaterialTheme.typography.labelSmall, color = SignalExcellent)
+                        }
                         if (d.securityTxtContact.isNotBlank()) {
-                            Text("Contact: ${d.securityTxtContact}", style = MaterialTheme.typography.labelSmall, color = WifiCyan)
+                            Text(stringResource(R.string.apex_domain_contact_fmt, d.securityTxtContact), style = MaterialTheme.typography.labelSmall, color = WifiCyan)
                         }
                     }
                 }
@@ -693,7 +697,7 @@ fun OptimizePlusTab(viewModel: MainViewModel) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             MetricPill(stringResource(R.string.apex_rpm_idle), "${r.idleRpm}", WifiCyan, Modifier.weight(1f))
                             MetricPill(stringResource(R.string.apex_rpm_working), "${r.workingRpm} (${r.rating.label})", if (r.workingRpm >= 1000) SignalExcellent else SignalFair, Modifier.weight(1.3f))
-                            MetricPill("Load DL", "${"%.1f".format(Locale.US, r.downloadLoadMbps)}M", SignalExcellent, Modifier.weight(1f))
+                            MetricPill(stringResource(R.string.apex_lbl_load_dl), "${"%.1f".format(Locale.US, r.downloadLoadMbps)}M", SignalExcellent, Modifier.weight(1f))
                         }
                     }
                 }
@@ -768,7 +772,7 @@ fun OptimizePlusTab(viewModel: MainViewModel) {
                             color = SignalExcellent
                         )
                         Text(
-                            text = "Versions: ${q.supportedVersions.joinToString(", ")}",
+                            text = stringResource(R.string.apex_quic_versions_fmt, q.supportedVersions.joinToString(", ")),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -823,7 +827,7 @@ fun OptimizePlusTab(viewModel: MainViewModel) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         MetricPill("Ingress", "${c.ingressKbps} kbps", WifiCyan, Modifier.weight(1f))
                         MetricPill("Egress", "${c.egressKbps} kbps", SignalExcellent, Modifier.weight(1f))
-                        MetricPill("Overhead", "${c.perPacketOverhead} B", SignalFair, Modifier.weight(1f))
+                        MetricPill(stringResource(R.string.apex_lbl_overhead), "${c.perPacketOverhead} B", SignalFair, Modifier.weight(1f))
                     }
                     if (c.autorateRecommended) {
                         Spacer(Modifier.height(4.dp))
@@ -884,9 +888,9 @@ fun OptimizePlusTab(viewModel: MainViewModel) {
                 vpnConfig?.let { v ->
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MetricPill("Tunnel MTU", "${v.optimalTunnelMtu}", SignalExcellent, Modifier.weight(1f))
+                        MetricPill(stringResource(R.string.apex_lbl_tunnel_mtu), "${v.optimalTunnelMtu}", SignalExcellent, Modifier.weight(1f))
                         MetricPill("TCP MSS v4", "${v.tcpMssIpv4}", WifiCyan, Modifier.weight(1f))
-                        MetricPill("Overhead", "${v.encapsulationOverhead} B", SignalFair, Modifier.weight(1f))
+                        MetricPill(stringResource(R.string.apex_lbl_overhead), "${v.encapsulationOverhead} B", SignalFair, Modifier.weight(1f))
                     }
                     Spacer(Modifier.height(6.dp))
                     Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow)) {
@@ -915,8 +919,9 @@ fun OptimizePlusTab(viewModel: MainViewModel) {
                 }
                 Spacer(Modifier.height(6.dp))
                 vlanPlan.segments.forEach { seg ->
+                    val isoLbl = if (seg.clientIsolation) stringResource(R.string.apex_val_isolated) else stringResource(R.string.apex_val_open)
                     Text(
-                        text = "VLAN ${seg.vlanId} [${seg.nameKey}] • ${seg.cidr} (GW ${seg.gatewayIp}) • ${if (seg.clientIsolation) "Isolated" else "Open"} — ${seg.firewallPolicy}",
+                        text = "VLAN ${seg.vlanId} [${seg.nameKey}] • ${seg.cidr} (GW ${seg.gatewayIp}) • $isoLbl — ${seg.firewallPolicy}",
                         style = MaterialTheme.typography.labelSmall
                     )
                     Spacer(Modifier.height(3.dp))

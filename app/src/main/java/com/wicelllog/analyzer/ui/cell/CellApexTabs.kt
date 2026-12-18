@@ -103,7 +103,7 @@ fun CellForensicsTab(viewModel: MainViewModel) {
                 trailing = { GradeBadge(pciReport.grade) }
             ) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MetricPill("Serving PCI", if (pciReport.servingPci >= 0) "${pciReport.servingPci}" else "—", WifiCyan, Modifier.weight(1f))
+                    MetricPill(stringResource(R.string.apex_lbl_serving_pci), if (pciReport.servingPci >= 0) "${pciReport.servingPci}" else "—", WifiCyan, Modifier.weight(1f))
                     MetricPill("Mod-3 / 6", "${pciReport.mod3Collisions} / ${pciReport.mod6Collisions}", if (pciReport.mod3Collisions == 0) SignalExcellent else SignalCritical, Modifier.weight(1f))
                     MetricPill("Mod-30", "${pciReport.mod30Collisions}", if (pciReport.mod30Collisions == 0) SignalExcellent else SignalFair, Modifier.weight(1f))
                 }
@@ -159,9 +159,14 @@ fun CellForensicsTab(viewModel: MainViewModel) {
                         AnomalyRiskLevel.ELEVATED -> SignalFair
                         AnomalyRiskLevel.HIGH -> SignalCritical
                     }
-                    MetricPill("Risk Level", anomalyReport.riskLevel.name, rColor, Modifier.weight(1f))
-                    MetricPill("Integrity", "${anomalyReport.score}/100", rColor, Modifier.weight(1f))
-                    MetricPill("Flags", "${anomalyReport.indicators.size}", if (anomalyReport.indicators.isEmpty()) SignalExcellent else rColor, Modifier.weight(1f))
+                    val riskLabel = when (anomalyReport.riskLevel) {
+                        AnomalyRiskLevel.LOW -> stringResource(R.string.apex_risk_low)
+                        AnomalyRiskLevel.ELEVATED -> stringResource(R.string.apex_risk_elevated)
+                        AnomalyRiskLevel.HIGH -> stringResource(R.string.apex_risk_high)
+                    }
+                    MetricPill(stringResource(R.string.apex_lbl_risk_level), riskLabel, rColor, Modifier.weight(1f))
+                    MetricPill(stringResource(R.string.apex_lbl_integrity), "${anomalyReport.score}/100", rColor, Modifier.weight(1f))
+                    MetricPill(stringResource(R.string.apex_lbl_flags), "${anomalyReport.indicators.size}", if (anomalyReport.indicators.isEmpty()) SignalExcellent else rColor, Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(6.dp))
                 if (anomalyReport.indicators.isEmpty()) {
@@ -210,21 +215,27 @@ fun CellForensicsTab(viewModel: MainViewModel) {
                 }
             ) {
                 if (thermalBudget == null) {
-                    Text("No active serving cell telemetry.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(stringResource(R.string.apex_cell_no_telemetry), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MetricPill("Thermal NF", "${"%.1f".format(Locale.US, thermalBudget.thermalNoiseFloorDbm)} dBm", WifiCyan, Modifier.weight(1f))
-                        MetricPill("Modulation", thermalBudget.activeModulation, SignalExcellent, Modifier.weight(1.2f))
-                        MetricPill("Fade Margin", "${"%.1f".format(Locale.US, thermalBudget.fadeMarginToDropDb)} dB", if (thermalBudget.fadeMarginToDropDb >= 15) SignalExcellent else SignalFair, Modifier.weight(1f))
+                        MetricPill(stringResource(R.string.apex_lbl_thermal_nf), "${"%.1f".format(Locale.US, thermalBudget.thermalNoiseFloorDbm)} dBm", WifiCyan, Modifier.weight(1f))
+                        MetricPill(stringResource(R.string.apex_lbl_modulation), thermalBudget.activeModulation, SignalExcellent, Modifier.weight(1.2f))
+                        MetricPill(stringResource(R.string.apex_lbl_fade_margin), "${"%.1f".format(Locale.US, thermalBudget.fadeMarginToDropDb)} dB", if (thermalBudget.fadeMarginToDropDb >= 15) SignalExcellent else SignalFair, Modifier.weight(1f))
                     }
                     Spacer(Modifier.height(6.dp))
-                    val nextLine = if (thermalBudget.sinrGainNeededDb != null) {
-                        "Need +${"%.1f".format(Locale.US, thermalBudget.sinrGainNeededDb)} dB SINR to unlock ${thermalBudget.nextModulationTarget}"
+                    val bwFmt = "%.1f".format(Locale.US, thermalBudget.bandwidthMhz)
+                    val summaryLine = if (thermalBudget.sinrGainNeededDb != null) {
+                        stringResource(
+                            R.string.apex_cell_next_mod_fmt,
+                            bwFmt,
+                            "%.1f".format(Locale.US, thermalBudget.sinrGainNeededDb),
+                            thermalBudget.nextModulationTarget
+                        )
                     } else {
-                        "At peak 256-QAM modulation tier"
+                        stringResource(R.string.apex_cell_peak_mod_fmt, bwFmt)
                     }
                     Text(
-                        text = "Carrier BW: ${"%.1f".format(Locale.US, thermalBudget.bandwidthMhz)} MHz • $nextLine",
+                        text = summaryLine,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -260,13 +271,18 @@ fun CellForensicsTab(viewModel: MainViewModel) {
                 downtiltRes?.let { d ->
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MetricPill("Opt. Tilt", "${"%.2f".format(Locale.US, d.optimalDowntiltDeg)}°", WifiCyan, Modifier.weight(1f))
-                        MetricPill("Radio Horizon", "${"%.1f".format(Locale.US, d.radioHorizonKm)} km", if (d.isWithinRadioHorizon) SignalExcellent else SignalCritical, Modifier.weight(1f))
-                        MetricPill("Earth Bulge", "${"%.2f".format(Locale.US, d.earthBulgeMeters)} m", SignalFair, Modifier.weight(1f))
+                        MetricPill(stringResource(R.string.apex_lbl_opt_tilt), "${"%.2f".format(Locale.US, d.optimalDowntiltDeg)}°", WifiCyan, Modifier.weight(1f))
+                        MetricPill(stringResource(R.string.apex_lbl_radio_horizon), "${"%.1f".format(Locale.US, d.radioHorizonKm)} km", if (d.isWithinRadioHorizon) SignalExcellent else SignalCritical, Modifier.weight(1f))
+                        MetricPill(stringResource(R.string.apex_lbl_earth_bulge), "${"%.2f".format(Locale.US, d.earthBulgeMeters)} m", SignalFair, Modifier.weight(1f))
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "3 dB Vertical Footprint: ${d.innerFootprintMeters.toInt()} m – ${d.outerFootprintMeters.toInt()} m • LOS Horizon: ${if (d.isWithinRadioHorizon) "Clear ✓" else "Beyond Horizon ⚠"}",
+                        text = stringResource(
+                            R.string.apex_downtilt_footprint_fmt,
+                            d.innerFootprintMeters.toInt(),
+                            d.outerFootprintMeters.toInt(),
+                            if (d.isWithinRadioHorizon) stringResource(R.string.apex_val_los_clear) else stringResource(R.string.apex_val_los_beyond)
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )

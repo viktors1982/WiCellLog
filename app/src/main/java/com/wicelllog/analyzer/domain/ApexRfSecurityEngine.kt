@@ -159,9 +159,21 @@ object ApexRfSecurityEngine {
         connected: WifiConnectionInfo,
         aps: List<WifiScanAp>
     ): WifiEnterpriseSecurityAudit {
+        if (!connected.isConnected) {
+            return WifiEnterpriseSecurityAudit(
+                ssid = "—",
+                bssid = "",
+                scorePercent = 0,
+                earnedPoints = 0,
+                maxPoints = 75,
+                grade = SignalGrade.D,
+                wpa3DowngradeRisk = false,
+                deauthVulnerable = false,
+                checks = emptyList()
+            )
+        }
         val currentAp = aps.firstOrNull {
-            connected.isConnected && connected.bssid.isNotBlank() &&
-                it.bssid.equals(connected.bssid, ignoreCase = true)
+            connected.bssid.isNotBlank() && it.bssid.equals(connected.bssid, ignoreCase = true)
         }
         val sec = currentAp?.security ?: WifiSpectrumAnalyzer.parseSecurity(connected.securityLabel)
         val checks = mutableListOf<WifiSecurityCheckItem>()
@@ -336,12 +348,20 @@ object ApexRfSecurityEngine {
         guardIntervalUs: Double = 0.8,
         noiseFigureDb: Double = 6.0
     ): WifiMcsLinkBudgetResult? {
-        if (!txPowerDbm.isFinite() || !frequencyMhz.isFinite() || !distanceMeters.isFinite() ||
+        if (!txPowerDbm.isFinite() || !txGainDbi.isFinite() || !rxGainDbi.isFinite() ||
+            !cableLossDb.isFinite() || !frequencyMhz.isFinite() || !distanceMeters.isFinite() ||
+            !extraObstacleLossDb.isFinite() || !guardIntervalUs.isFinite() || !noiseFigureDb.isFinite() ||
             frequencyMhz < 900.0 || distanceMeters <= 0.1
         ) {
             return null
         }
-        val bwMhz = channelWidthMhz.coerceIn(20, 320)
+        val maxBwForStd = when (standard) {
+            WifiStandard.WIFI_7 -> 320
+            WifiStandard.WIFI_6, WifiStandard.WIFI_6E, WifiStandard.WIFI_5 -> 160
+            WifiStandard.WIFI_4 -> 40
+            else -> 20
+        }
+        val bwMhz = channelWidthMhz.coerceIn(20, maxBwForStd)
         val nss = spatialStreams.coerceIn(1, 4)
         val eirp = txPowerDbm - cableLossDb.coerceAtLeast(0.0) + txGainDbi
         val fspl = 20.0 * log10(distanceMeters / 1000.0) + 20.0 * log10(frequencyMhz) + 32.44
@@ -423,31 +443,70 @@ object ApexRfSecurityEngine {
         apCount: Int = 3
     ): MultiApChannelPlan {
         val count = apCount.coerceIn(1, 6)
+        val width5Mhz = if (count >= 4) 40 else 80
         val scores24 = WifiSpectrumAnalyzer.scoreChannels(aps, WifiBand.BAND_2_4_GHZ)
             .filter { it.channel in setOf(1, 6, 11) }
             .sortedByDescending { it.score }
             .map { it.channel }
             .ifEmpty { listOf(1, 6, 11) }
 
-        val nonDfs5 = listOf(36, 44, 149, 157, 40, 48, 153, 161)
-        val dfs5 = listOf(52, 60, 100, 108, 116, 132)
         val scored5 = WifiSpectrumAnalyzer.scoreChannels(aps, WifiBand.BAND_5_GHZ)
             .associateBy { it.channel }
-        val ranked5 = (nonDfs5 + dfs5)
-            .distinct()
-            .sortedByDescending { (scored5[it]?.score ?: 80) + if (it in nonDfs5) 8 else 0 }
 
-        val psc6 = WifiIeDecoder.CHANNELS_6GHZ_PSC
+        // Canonical non-overlapping 5 GHz channel blocks matching the chosen width (prevents AP-to-AP self-overlap)
+        val blocks5: List<Pair<Int, List<Int>>> = if (width5Mhz >= 80) {
+            listOf(
+                36 to listOf(36, 40, 44, 48),       // UNII-1 (non-DFS)
+                149 to listOf(149, 153, 157, 161),  // UNII-3 (non-DFS)
+                52 to listOf(52, 56, 60, 64),       // UNII-2A (DFS)
+                100 to listOf(100, 104, 108, 112),  // UNII-2C (DFS)
+                116 to listOf(116, 120, 124, 128),  // UNII-2C (DFS)
+                132 to listOf(132, 136, 140, 144)   // UNII-2C (DFS)
+            )
+        } else {
+            listOf(
+                36 to listOf(36, 40),
+                44 to listOf(44, 48),
+                149 to listOf(149, 153),
+                157 to listOf(157, 161),
+                52 to listOf(52, 56),
+                60 to listOf(60, 64),
+                100 to listOf(100, 104),
+                108 to listOf(108, 112),
+                116 to listOf(116, 120),
+                132 to listOf(132, 136)
+            )
+        }
+        val nonDfsPrimaries = setOf(36, 44, 149, 157)
+        val ranked5 = blocks5
+            .sortedByDescending { (primary, members) ->
+                val blockScore = members.minOf { scored5[it]?.score ?: 80 }
+                blockScore + if (primary in nonDfsPrimaries) 8 else 0
+            }
+            .map { it.first }
+
+        // Canonical non-overlapping 6 GHz 160 MHz blocks (each 160 MHz block contains 2 PSC channels: e.g. 5+21, 37+53)
         val scored6 = WifiSpectrumAnalyzer.scoreChannels(aps, WifiBand.BAND_6_GHZ)
             .associateBy { it.channel }
-        val ranked6 = psc6.sortedByDescending { scored6[it]?.score ?: 95 }
+        val blocks6 = listOf(
+            5 to listOf(5, 21),
+            37 to listOf(37, 53),
+            69 to listOf(69, 85),
+            101 to listOf(101, 117),
+            133 to listOf(133, 149),
+            165 to listOf(165, 181),
+            197 to listOf(197, 213)
+        )
+        val ranked6 = blocks6
+            .sortedByDescending { (_, pair) -> pair.minOf { scored6[it]?.score ?: 95 } }
+            .map { it.first }
 
         val usedBssColors = aps.mapNotNull { it.bssColor }.toMutableSet()
         val items = mutableListOf<ApRadioPlanItem>()
         for (i in 0 until count) {
             val ch24 = scores24[i % scores24.size]
             val ch5 = ranked5[i % ranked5.size]
-            val ch6 = ranked6[(i * 2) % ranked6.size]
+            val ch6 = ranked6[i % ranked6.size]
             val color = pickCleanestBssColor(usedBssColors)
             usedBssColors += color
             items += ApRadioPlanItem(
@@ -455,7 +514,7 @@ object ApexRfSecurityEngine {
                 channel24 = ch24,
                 txPower24Dbm = if (count >= 2) 12 else 16,
                 channel5 = ch5,
-                width5Mhz = if (count >= 4) 40 else 80,
+                width5Mhz = width5Mhz,
                 txPower5Dbm = if (count >= 2) 18 else 20,
                 channel6Psc = ch6,
                 width6Mhz = 160,
@@ -767,12 +826,14 @@ object ApexRfSecurityEngine {
 
         val sPci = serving.pciOrPsc
         val sRsrp = serving.rsrpDbm ?: serving.primarySignalDbm
-        // Same frequency layer = exact ARFCN match when known, or matching generation + band
+        // Same frequency layer: require exact ARFCN match whenever both ARFCNs are known;
+        // fall back to generation + band ONLY when ARFCN is unavailable (<= 0).
         val sameLayer = neighbors.filter { n ->
-            n.pciOrPsc >= 0 && (
-                (serving.earfcnOrArfcn > 0 && n.earfcnOrArfcn > 0 && n.earfcnOrArfcn == serving.earfcnOrArfcn) ||
-                    (n.generation == serving.generation && n.bandName == serving.bandInfo.bandName)
-                )
+            n.pciOrPsc >= 0 && if (serving.earfcnOrArfcn > 0 && n.earfcnOrArfcn > 0) {
+                n.earfcnOrArfcn == serving.earfcnOrArfcn
+            } else {
+                n.generation == serving.generation && n.bandName == serving.bandInfo.bandName
+            }
         }
 
         val findings = mutableListOf<PciCollisionFinding>()
@@ -789,28 +850,18 @@ object ApexRfSecurityEngine {
                 strongCompeting++
             }
             val nPci = n.pciOrPsc
-            when {
-                nPci == sPci -> {
-                    exact++
-                    findings += PciCollisionFinding(nPci, n.bandName, n.rsrpOrRssiDbm, delta, PciCollisionType.EXACT_COLLISION)
-                }
-                (nPci % 3) == (sPci % 3) -> {
-                    mod3++
-                    findings += PciCollisionFinding(nPci, n.bandName, n.rsrpOrRssiDbm, delta, PciCollisionType.MOD_3_PSS_COLLISION)
-                    if ((nPci % 6) == (sPci % 6)) {
-                        mod6++
-                        findings += PciCollisionFinding(nPci, n.bandName, n.rsrpOrRssiDbm, delta, PciCollisionType.MOD_6_MIMO_COLLISION)
-                    }
-                    if ((nPci % 30) == (sPci % 30)) {
-                        mod30++
-                        findings += PciCollisionFinding(nPci, n.bandName, n.rsrpOrRssiDbm, delta, PciCollisionType.MOD_30_UL_DMRS_COLLISION)
-                    }
-                }
-                (nPci % 6) == (sPci % 6) -> {
+            if (nPci == sPci) {
+                exact++
+                findings += PciCollisionFinding(nPci, n.bandName, n.rsrpOrRssiDbm, delta, PciCollisionType.EXACT_COLLISION)
+            } else if ((nPci % 3) == (sPci % 3)) {
+                // Note: mod-6 and mod-30 mathematically imply mod-3, so check nested sub-collisions cleanly
+                mod3++
+                findings += PciCollisionFinding(nPci, n.bandName, n.rsrpOrRssiDbm, delta, PciCollisionType.MOD_3_PSS_COLLISION)
+                if ((nPci % 6) == (sPci % 6)) {
                     mod6++
                     findings += PciCollisionFinding(nPci, n.bandName, n.rsrpOrRssiDbm, delta, PciCollisionType.MOD_6_MIMO_COLLISION)
                 }
-                (nPci % 30) == (sPci % 30) -> {
+                if ((nPci % 30) == (sPci % 30)) {
                     mod30++
                     findings += PciCollisionFinding(nPci, n.bandName, n.rsrpOrRssiDbm, delta, PciCollisionType.MOD_30_UL_DMRS_COLLISION)
                 }
@@ -990,21 +1041,34 @@ object ApexRfSecurityEngine {
             return null
         }
         val distM = distanceKm * 1000.0
-        val deltaH = (towerHeightMeters - ueHeightMeters).coerceAtLeast(0.5)
+        val deltaH = towerHeightMeters - ueHeightMeters
         val tiltRad = atan(deltaH / distM)
         val tiltDeg = Math.toDegrees(tiltRad)
         val halfBw = verticalBeamwidthDeg / 2.0
 
-        val innerAngleDeg = (tiltDeg + halfBw).coerceIn(0.5, 89.0)
-        val innerFootprint = deltaH / tan(Math.toRadians(innerAngleDeg))
-
-        val outerAngleDeg = (tiltDeg - halfBw).coerceAtLeast(0.1)
-        val outerFootprint = (deltaH / tan(Math.toRadians(outerAngleDeg))).coerceAtMost(50_000.0)
-
         // Radio horizon with standard 4/3 effective Earth radius (k=4/3): d_km = 4.12 * (sqrt(h1) + sqrt(h2))
         val radioHorizonKm = 4.12 * (sqrt(towerHeightMeters) + sqrt(ueHeightMeters.coerceAtLeast(0.1)))
+        val horizonMeters = (radioHorizonKm * 1000.0).coerceAtLeast(100.0)
         // Earth curvature bulge at midpoint (effective radius Re*4/3 = 8495 km): h_bulge = d^2 / (8 * Re_eff)
         val earthBulgeM = (distM * distM) / (8.0 * 8_495_000.0)
+
+        val innerFootprint: Double
+        val outerFootprint: Double
+        if (deltaH > 0.0) {
+            val innerAngleDeg = (tiltDeg + halfBw).coerceIn(0.5, 89.0)
+            innerFootprint = (deltaH / tan(Math.toRadians(innerAngleDeg))).coerceIn(0.0, horizonMeters)
+            val rawOuterAngle = tiltDeg - halfBw
+            outerFootprint = if (rawOuterAngle <= 0.05) {
+                // Upper -3 dB ray points at or above the horizon -> footprint extends to radio horizon
+                horizonMeters
+            } else {
+                (deltaH / tan(Math.toRadians(rawOuterAngle))).coerceIn(innerFootprint, horizonMeters)
+            }
+        } else {
+            // UE is at or above tower elevation (negative uptilt / 0°): beam illuminates outward to horizon
+            innerFootprint = 0.0
+            outerFootprint = horizonMeters
+        }
 
         return AntennaDowntiltResult(
             optimalDowntiltDeg = tiltDeg,

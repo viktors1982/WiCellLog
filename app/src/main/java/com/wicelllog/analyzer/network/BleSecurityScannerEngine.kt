@@ -2,6 +2,7 @@ package com.wicelllog.analyzer.network
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.bluetooth.BluetoothDevice
 import android.bluetooth.BluetoothManager
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanResult
@@ -14,12 +15,13 @@ import androidx.core.content.ContextCompat
 import com.wicelllog.analyzer.data.model.BleCoexistenceReport
 import com.wicelllog.analyzer.data.model.BleScannedDevice
 import com.wicelllog.analyzer.domain.ApexProtocolCodec
-import com.wicelllog.analyzer.domain.ApexRfSecurityEngine
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * Feature #93: Opt-in Non-Root BLE Anti-Tracker (AirTag / SmartTag / Tile / Google Find My / Chipolo / Flipper Zero)
@@ -71,6 +73,7 @@ class BleSecurityScannerEngine(private val context: Context) {
                 )
 
             val found = ConcurrentHashMap<String, BleScannedDevice>()
+            val scanErrorCode = AtomicInteger(-1)
             val callback = object : ScanCallback() {
                 override fun onScanResult(callbackType: Int, result: ScanResult) {
                     processResult(result, found)
@@ -78,6 +81,10 @@ class BleSecurityScannerEngine(private val context: Context) {
 
                 override fun onBatchScanResults(results: MutableList<ScanResult>) {
                     results.forEach { processResult(it, found) }
+                }
+
+                override fun onScanFailed(errorCode: Int) {
+                    scanErrorCode.set(errorCode)
                 }
             }
 
@@ -88,12 +95,22 @@ class BleSecurityScannerEngine(private val context: Context) {
             try {
                 scanner.startScan(null, settings, callback)
                 delay(durationMs.coerceIn(1_500L, 10_000L))
+            } catch (ce: CancellationException) {
+                throw ce
             } catch (t: Throwable) {
                 return@withContext BleCoexistenceReport(
                     error = t.message ?: t.javaClass.simpleName
                 )
             } finally {
                 runCatching { scanner.stopScan(callback) }
+            }
+
+            val errCode = scanErrorCode.get()
+            if (errCode != -1 && found.isEmpty()) {
+                return@withContext BleCoexistenceReport(
+                    bluetoothEnabled = true,
+                    error = "BLE scan failed (code $errCode — wait 30s if throttled by Android)"
+                )
             }
 
             val sorted = found.values.sortedWith(
@@ -152,7 +169,12 @@ class BleSecurityScannerEngine(private val context: Context) {
             feaaServiceDataFirstByte = feaaFirstByte
         )
 
-        val isRand = ApexRfSecurityEngine.isLocallyAdministeredMac(addr) == true
+        val isRand = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
+            runCatching { result.device?.addressType == BluetoothDevice.ADDRESS_TYPE_RANDOM }
+                .getOrDefault(ApexProtocolCodec.isBleRandomAddress(addr))
+        } else {
+            ApexProtocolCodec.isBleRandomAddress(addr)
+        }
         store[addr] = BleScannedDevice(
             address = addr,
             name = name,

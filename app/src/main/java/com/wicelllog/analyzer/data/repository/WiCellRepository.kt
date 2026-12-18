@@ -1054,5 +1054,6 @@ class WiCellRepository(
         dao.deleteSamplesOlderThan(cutoff)
         dao.deleteObservationsOlderThan(cutoff)
         dao.deleteEventsOlderThan(cutoff)
+        dao.deleteSecurityAuditsOlderThan(cutoff)
     }
 }

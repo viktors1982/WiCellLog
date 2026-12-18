@@ -304,14 +304,14 @@ fun LiveDashboardScreen(
                 mitmReport?.let { m ->
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        text = "MITM: ${m.verdict.name} (${m.score}/100) • VPN ${if (m.vpnProtectionActive) "ON" else "OFF"}",
+                        text = stringResource(R.string.live_sec_mitm_line_fmt, m.verdict.name, m.score, if (m.vpnProtectionActive) "ON" else "OFF"),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (m.score >= 80) SignalExcellent else SignalFair
                     )
                 }
                 deviceHardening?.let { h ->
                     Text(
-                        text = "Device: ${h.score}/100 (${h.grade.label}) • User CAs: ${h.userInstalledCaCount} • DNS: ${h.privateDnsMode}",
+                        text = stringResource(R.string.live_sec_device_line_fmt, h.score, h.grade.label, h.userInstalledCaCount, h.privateDnsMode),
                         style = MaterialTheme.typography.labelSmall,
                         color = if (h.score >= 80) SignalExcellent else SignalFair
                     )

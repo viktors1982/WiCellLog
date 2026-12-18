@@ -3,14 +3,24 @@ package com.wicelllog.analyzer.network
 import com.wicelllog.analyzer.domain.ApexProtocolCodec
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
+import java.io.FileInputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.nio.charset.StandardCharsets
+import java.security.KeyStore
+import java.security.MessageDigest
+import java.security.cert.X509Certificate
+import java.util.Locale
+import javax.net.ssl.KeyManagerFactory
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLServerSocket
 import kotlin.concurrent.thread
 
 /**
@@ -161,6 +171,86 @@ class ApexDiagnosticsEngineTest {
             t.join(2_000)
             assertTrue(quic.quicReachable)
             assertTrue(quic.supportedVersions.contains("QUIC v1 (RFC 9000)"))
+        }
+    }
+
+    @Test
+    fun legacyTlsWireProbeAndSelfSignedGatewayPinningOverLoopback() {
+        val engine = newEngine()
+
+        // 1. parseHostAndPort IPv4, custom port, and IPv6 literals
+        assertEquals("example.com" to 8443, engine.parseHostAndPort("https://example.com:8443/path", 443))
+        assertEquals("2606:4700::1111" to 8443, engine.parseHostAndPort("[2606:4700::1111]:8443", 443))
+        assertEquals("2606:4700::1111" to 443, engine.parseHostAndPort("2606:4700::1111", 443))
+
+        // 2. Legacy TLS 1.0 server accepting TLSv1 via ServerHello (detected even when JDK/Conscrypt disables TLSv1)
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+            val t = thread {
+                server.accept().use { client ->
+                    val buf = ByteArray(512)
+                    val n = client.getInputStream().read(buf)
+                    if (n > 10 && (buf[0].toInt() and 0xFF) == 0x16) {
+                        // Reply with TLS 1.0 ServerHello record
+                        client.getOutputStream().write(
+                            byteArrayOf(0x16, 0x03, 0x01, 0x00, 0x2A, 0x02, 0x00, 0x00, 0x26, 0x03, 0x01) + ByteArray(36)
+                        )
+                        client.getOutputStream().flush()
+                    }
+                }
+            }
+            assertTrue(engine.probeLegacyTlsWire("127.0.0.1", server.localPort, minorVersion = 1, timeoutMs = 1_500))
+            t.join(2_000)
+        }
+
+        // 3. Hardened TLS server rejecting TLS 1.0 with protocol_version Alert (0x15)
+        ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { server ->
+            val t = thread {
+                server.accept().use { client ->
+                    client.getInputStream().read(ByteArray(512))
+                    client.getOutputStream().write(byteArrayOf(0x15, 0x03, 0x01, 0x00, 0x02, 0x02, 0x46))
+                    client.getOutputStream().flush()
+                }
+            }
+            assertFalse(engine.probeLegacyTlsWire("127.0.0.1", server.localPort, minorVersion = 1, timeoutMs = 1_500))
+            t.join(2_000)
+        }
+
+        // 4. Self-signed router HTTPS cert SHA-256 pinning via fail-closed probeGatewayTlsFingerprint
+        val ksFile = File.createTempFile("wicell_test_gw_", ".p12")
+        ksFile.delete()
+        try {
+            val keytoolBin = File(System.getProperty("java.home"), "bin/keytool").absolutePath
+            val proc = ProcessBuilder(
+                keytoolBin, "-genkeypair", "-alias", "gw", "-keyalg", "RSA", "-keysize", "2048",
+                "-dname", "CN=router.lan", "-validity", "365", "-storetype", "PKCS12",
+                "-keystore", ksFile.absolutePath, "-storepass", "testpass", "-keypass", "testpass"
+            ).redirectErrorStream(true).start()
+            assertEquals("keytool must generate self-signed test cert", 0, proc.waitFor())
+
+            val ks = KeyStore.getInstance("PKCS12")
+            FileInputStream(ksFile).use { ks.load(it, "testpass".toCharArray()) }
+            val cert = ks.getCertificate("gw") as X509Certificate
+            val expectedSha256 = MessageDigest.getInstance("SHA-256").digest(cert.encoded)
+                .joinToString(":") { "%02X".format(Locale.US, it.toInt() and 0xFF) }
+
+            val kmf = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply {
+                init(ks, "testpass".toCharArray())
+            }
+            val serverCtx = SSLContext.getInstance("TLS").apply { init(kmf.keyManagers, null, null) }
+            (serverCtx.serverSocketFactory.createServerSocket(0, 1, InetAddress.getByName("127.0.0.1")) as SSLServerSocket).use { sslServer ->
+                val t = thread {
+                    runCatching {
+                        sslServer.accept().use { client ->
+                            runCatching { client.getInputStream().read() }
+                        }
+                    }
+                }
+                val observedSha256 = engine.probeGatewayTlsFingerprint("127.0.0.1", sslServer.localPort, timeoutMs = 2_000)
+                t.join(2_000)
+                assertEquals("Self-signed router cert SHA-256 must be pinned accurately", expectedSha256, observedSha256)
+            }
+        } finally {
+            ksFile.delete()
         }
     }
 }

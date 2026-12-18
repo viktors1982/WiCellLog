@@ -65,10 +65,13 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.nio.charset.StandardCharsets
 import java.security.KeyStore
 import java.security.MessageDigest
+import java.security.SecureRandom
+import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
 import java.security.interfaces.ECPublicKey
 import java.security.interfaces.RSAPublicKey
@@ -77,10 +80,14 @@ import java.time.temporal.ChronoUnit
 import java.util.Collections
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SNIHostName
+import javax.net.ssl.SSLContext
+import javax.net.ssl.SSLException
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
+import javax.net.ssl.X509TrustManager
 
 /**
  * WiCellLog v4.0 Apex Security, Deep Analysis & Transport Optimization Engine:
@@ -174,6 +181,7 @@ class ApexSecurityDiagnosticsEngine(
                 connectTimeout = 3_000
                 readTimeout = 3_000
                 useCaches = false
+                setRequestProperty("User-Agent", "WiCellLog/4.0")
             }
             try {
                 val code = httpConn.responseCode
@@ -200,6 +208,7 @@ class ApexSecurityDiagnosticsEngine(
                 connectTimeout = 3_500
                 readTimeout = 3_500
                 useCaches = false
+                setRequestProperty("User-Agent", "WiCellLog/4.0")
             }
             try {
                 httpsConn.connect()
@@ -225,9 +234,16 @@ class ApexSecurityDiagnosticsEngine(
             }
         }.onFailure { err ->
             if (!captiveDetected) {
-                tlsMitm = true
-                notes += "TLS handshake verification failed on canary endpoint (${err.javaClass.simpleName})"
-                score -= 40
+                val isTlsFailure = err is SSLException || err is CertificateException ||
+                    err.cause is SSLException || err.cause is CertificateException
+                if (isTlsFailure) {
+                    tlsMitm = true
+                    notes += "TLS certificate/handshake verification failed on canary (${err.javaClass.simpleName})"
+                    score -= 40
+                } else {
+                    notes += "HTTPS canary timed out or unreachable (${err.javaClass.simpleName}) — re-run to confirm"
+                    score -= 12
+                }
             }
         }
 
@@ -329,6 +345,8 @@ class ApexSecurityDiagnosticsEngine(
                 val buf = ByteArray(4096)
                 val deadline = System.currentTimeMillis() + 2_200L
                 while (System.currentTimeMillis() < deadline && currentCoroutineContext().isActive) {
+                    val remaining = (deadline - System.currentTimeMillis()).toInt().coerceAtLeast(100)
+                    sock.soTimeout = remaining.coerceAtMost(800)
                     val dp = DatagramPacket(buf, buf.size)
                     try {
                         sock.receive(dp)
@@ -336,6 +354,8 @@ class ApexSecurityDiagnosticsEngine(
                         ApexProtocolCodec.extractSsdpLocation(resp)?.let { url ->
                             if (isPrivateLanUrl(url)) locationUrls += url
                         }
+                    } catch (_: SocketTimeoutException) {
+                        continue
                     } catch (_: Exception) {
                         break
                     }
@@ -414,18 +434,31 @@ class ApexSecurityDiagnosticsEngine(
         )
     }
 
+    private fun isPrivateLanAddress(addr: InetAddress): Boolean {
+        if (addr.isSiteLocalAddress || addr.isLinkLocalAddress || addr.isLoopbackAddress) return true
+        if (addr is Inet6Address) {
+            val b = addr.address
+            // RFC 4193 IPv6 Unique Local Address (fc00::/7)
+            if (b.isNotEmpty() && ((b[0].toInt() and 0xFE) == 0xFC)) return true
+        }
+        return false
+    }
+
     private fun isPrivateLanUrl(rawUrl: String): Boolean = runCatching {
         val u = URL(rawUrl)
         if (u.protocol != "http" && u.protocol != "https") return false
         val addr = InetAddress.getByName(u.host)
-        addr.isSiteLocalAddress || addr.isLinkLocalAddress || addr.isLoopbackAddress
+        isPrivateLanAddress(addr)
     }.getOrDefault(false)
 
     private fun fetchLanText(urlStr: String, timeoutMs: Int = 2_500): String? = runCatching {
+        if (!isPrivateLanUrl(urlStr)) return@runCatching null
         val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
             connectTimeout = timeoutMs
             readTimeout = timeoutMs
             useCaches = false
+            setRequestProperty("User-Agent", "WiCellLog/4.0")
         }
         try {
             if (conn.responseCode !in 200..299) return@runCatching null
@@ -436,13 +469,16 @@ class ApexSecurityDiagnosticsEngine(
     }.getOrNull()
 
     private fun postUpnpSoap(controlUrl: String, serviceType: String, action: String, body: String): String? = runCatching {
+        if (!isPrivateLanUrl(controlUrl)) return@runCatching null
         val bytes = body.toByteArray(StandardCharsets.UTF_8)
         val conn = (URL(controlUrl).openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
             requestMethod = "POST"
             doOutput = true
             connectTimeout = 2_000
             readTimeout = 2_000
             useCaches = false
+            setRequestProperty("User-Agent", "WiCellLog/4.0")
             setRequestProperty("Content-Type", "text/xml; charset=\"utf-8\"")
             setRequestProperty("SOAPAction", "\"$serviceType#$action\"")
             setFixedLengthStreamingMode(bytes.size)
@@ -475,6 +511,8 @@ class ApexSecurityDiagnosticsEngine(
                 val buf = ByteArray(8192)
                 val deadline = System.currentTimeMillis() + 2_000L
                 while (System.currentTimeMillis() < deadline && currentCoroutineContext().isActive) {
+                    val remaining = (deadline - System.currentTimeMillis()).toInt().coerceAtLeast(100)
+                    sock.soTimeout = remaining.coerceAtMost(700)
                     val dp = DatagramPacket(buf, buf.size)
                     try {
                         sock.receive(dp)
@@ -484,6 +522,8 @@ class ApexSecurityDiagnosticsEngine(
                         if (parsed != null && ip.isNotBlank()) {
                             onvifByIp[ip] = parsed
                         }
+                    } catch (_: SocketTimeoutException) {
+                        continue
                     } catch (_: Exception) {
                         break
                     }
@@ -798,17 +838,42 @@ class ApexSecurityDiagnosticsEngine(
     suspend fun probeGatewayTlsAndRtt(gatewayIp: String): Pair<String, Double?> = withContext(Dispatchers.IO) {
         if (gatewayIp.isBlank()) return@withContext "" to null
         val ping = baseDiagnostics.pingOnce(gatewayIp, 1, 1_200)
-        val sha256 = runCatching {
-            val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
-            (factory.createSocket() as SSLSocket).use { sock ->
-                sock.connect(InetSocketAddress(gatewayIp, 443), 1_200)
-                sock.soTimeout = 1_200
-                sock.startHandshake()
-                val cert = sock.session.peerCertificates.firstOrNull() as? X509Certificate
-                cert?.let { sha256Hex(it.encoded) }.orEmpty()
-            }
-        }.getOrDefault("")
+        val sha256 = probeGatewayTlsFingerprint(gatewayIp, 443, 1_200)
         sha256 to ping.rttMs
+    }
+
+    /**
+     * Captures the leaf X.509 certificate SHA-256 fingerprint of a private LAN gateway (including
+     * self-signed SOHO/OpenWrt/MikroTik router certificates) using a strictly fail-closed pinning
+     * TrustManager that records `chain[0]` and immediately aborts the handshake without ever trusting
+     * the connection or transmitting any application data.
+     */
+    internal fun probeGatewayTlsFingerprint(gatewayIp: String, port: Int = 443, timeoutMs: Int = 1_200): String {
+        val addr = runCatching { InetAddress.getByName(gatewayIp) }.getOrNull() ?: return ""
+        if (!isPrivateLanAddress(addr)) return ""
+        val capturedLeaf = AtomicReference<X509Certificate?>(null)
+        val failClosedPinningTm = object : X509TrustManager {
+            override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+                throw CertificateException("Client auth unsupported in gateway pinning probe")
+            }
+
+            override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+                capturedLeaf.set(chain?.firstOrNull())
+                throw CertificateException("Gateway certificate captured for SHA-256 pinning only")
+            }
+
+            override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
+        }
+        runCatching {
+            val ctx = SSLContext.getInstance("TLS")
+            ctx.init(null, arrayOf(failClosedPinningTm), SecureRandom())
+            (ctx.socketFactory.createSocket() as SSLSocket).use { sock ->
+                sock.connect(InetSocketAddress(addr, port), timeoutMs)
+                sock.soTimeout = timeoutMs
+                sock.startHandshake()
+            }
+        }
+        return capturedLeaf.get()?.let { sha256Hex(it.encoded) }.orEmpty()
     }
 
     // ======================== #79: LAN Client Isolation & Lateral-Movement Tester ========================
@@ -853,9 +918,7 @@ class ApexSecurityDiagnosticsEngine(
         hostInput: String,
         port: Int = 443
     ): TlsDeepAuditResult = withContext(Dispatchers.IO) {
-        val host = hostInput.trim()
-            .removePrefix("https://").removePrefix("http://")
-            .substringBefore("/").substringBefore(":")
+        val (host, resolvedPort) = parseHostAndPort(hostInput, port)
         if (host.isBlank()) {
             return@withContext TlsDeepAuditResult(host = hostInput, port = port, error = "Invalid host")
         }
@@ -867,7 +930,11 @@ class ApexSecurityDiagnosticsEngine(
             "TLSv1" to true
         )
         val matrix = candidates.map { (proto, deprecated) ->
-            val accepted = probeSingleTlsProtocol(host, port, proto)
+            val accepted = when (proto) {
+                "TLSv1" -> probeLegacyTlsWire(host, resolvedPort, minorVersion = 1)
+                "TLSv1.1" -> probeLegacyTlsWire(host, resolvedPort, minorVersion = 2)
+                else -> probeSingleTlsProtocol(host, resolvedPort, proto)
+            }
             TlsProtocolSupport(protocol = proto, accepted = accepted, deprecated = deprecated)
         }
 
@@ -879,7 +946,7 @@ class ApexSecurityDiagnosticsEngine(
                     runCatching { params.serverNames = listOf(SNIHostName(host)) }
                 }
                 sock.sslParameters = params
-                sock.connect(InetSocketAddress(host, port), 4_000)
+                sock.connect(InetSocketAddress(host, resolvedPort), 4_000)
                 sock.soTimeout = 4_000
                 sock.startHandshake()
 
@@ -896,8 +963,10 @@ class ApexSecurityDiagnosticsEngine(
                 val sigAlg = leaf?.sigAlgName.orEmpty()
                 // OID 1.3.6.1.4.1.11129.2.4.2 = RFC 6962 Certificate Transparency Embedded SCTs
                 val hasCt = leaf?.getExtensionValue("1.3.6.1.4.1.11129.2.4.2") != null
-                // OID 1.3.6.1.5.5.7.1.1 = Authority Information Access (contains OCSP URI)
-                val ocspUrl = leaf?.getExtensionValue("1.3.6.1.5.5.7.1.1")?.let { extractAsciiHttpUrl(it) }.orEmpty()
+                // OID 1.3.6.1.5.5.7.1.1 = Authority Information Access -> extract ONLY id-ad-ocsp (48.1)
+                val ocspUrl = leaf?.getExtensionValue("1.3.6.1.5.5.7.1.1")
+                    ?.let { ApexProtocolCodec.extractOcspUriFromAiaDer(it) }
+                    .orEmpty()
                 val chain = certs.map { c ->
                     c.subjectX500Principal.name.substringAfter("CN=", c.subjectX500Principal.name).substringBefore(",")
                 }
@@ -907,7 +976,7 @@ class ApexSecurityDiagnosticsEngine(
         }.getOrElse { err ->
             return@withContext TlsDeepAuditResult(
                 host = host,
-                port = port,
+                port = resolvedPort,
                 protocolMatrix = matrix,
                 error = err.message ?: err.javaClass.simpleName
             )
@@ -932,7 +1001,7 @@ class ApexSecurityDiagnosticsEngine(
 
         TlsDeepAuditResult(
             host = host,
-            port = port,
+            port = resolvedPort,
             protocolMatrix = matrix,
             supportsTls13 = supports13,
             acceptsDeprecatedTls = acceptsDeprecated,
@@ -961,6 +1030,21 @@ class ApexSecurityDiagnosticsEngine(
         val chain: List<String>
     )
 
+    internal fun probeLegacyTlsWire(host: String, port: Int, minorVersion: Int, timeoutMs: Int = 2_500): Boolean =
+        runCatching {
+            val expected = if (minorVersion == 1) "TLSv1" else "TLSv1.1"
+            Socket().use { sock ->
+                sock.connect(InetSocketAddress(host, port), timeoutMs)
+                sock.soTimeout = timeoutMs
+                sock.getOutputStream().write(ApexProtocolCodec.buildLegacyTlsClientHello(host, minorVersion))
+                sock.getOutputStream().flush()
+                val buf = ByteArray(128)
+                val n = sock.getInputStream().read(buf)
+                if (n < 11) return@runCatching false
+                ApexProtocolCodec.parseTlsServerHelloVersion(buf, n) == expected
+            }
+        }.getOrDefault(false)
+
     private fun probeSingleTlsProtocol(host: String, port: Int, protocol: String): Boolean = runCatching {
         val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
         (factory.createSocket() as SSLSocket).use { sock ->
@@ -978,10 +1062,36 @@ class ApexSecurityDiagnosticsEngine(
         }
     }.getOrDefault(false)
 
-    private fun extractAsciiHttpUrl(derBytes: ByteArray): String {
-        val str = String(derBytes, StandardCharsets.ISO_8859_1)
-        val match = Regex("https?://[A-Za-z0-9._\\-/:%?=&]+").find(str)
-        return match?.value.orEmpty()
+    internal fun parseHostAndPort(rawInput: String, defaultPort: Int): Pair<String, Int> {
+        val stripped = rawInput.trim()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .substringBefore("/")
+            .substringBefore("?")
+            .trim()
+        if (stripped.isBlank()) return "" to defaultPort
+        // Bracketed IPv6 literal e.g. [2606:4700::1111]:8443
+        if (stripped.startsWith("[")) {
+            val endBracket = stripped.indexOf(']')
+            if (endBracket > 1) {
+                val host = stripped.substring(1, endBracket)
+                val portStr = stripped.substring(endBracket + 1).removePrefix(":")
+                val p = portStr.toIntOrNull()?.takeIf { it in 1..65535 } ?: defaultPort
+                return host to p
+            }
+        }
+        // Unbracketed IPv6 literal (multiple colons)
+        if (stripped.count { it == ':' } > 1) {
+            return stripped to defaultPort
+        }
+        val colon = stripped.lastIndexOf(':')
+        if (colon > 0) {
+            val portCandidate = stripped.substring(colon + 1).toIntOrNull()
+            if (portCandidate != null && portCandidate in 1..65535) {
+                return stripped.substring(0, colon) to portCandidate
+            }
+        }
+        return stripped to defaultPort
     }
 
     // ======================== #81: Domain Deep Security (MTA-STS, BIMI, TLSA/DANE, security.txt) ========================
@@ -999,15 +1109,28 @@ class ApexSecurityDiagnosticsEngine(
             val bimiJob = async { ultraDiagnostics.queryDnsRecords("default._bimi.$domain", DnsRecordType.TXT, "1.1.1.1") }
             val tlsaJob = async { queryTlsaDaneRecord(domain) }
             val mtaStsPolicyJob = async { fetchHttpsText("https://mta-sts.$domain/.well-known/mta-sts.txt") }
-            val secTxtJob = async { fetchHttpsText("https://$domain/.well-known/security.txt") }
+            val secTxtJob = async {
+                fetchHttpsText("https://$domain/.well-known/security.txt")
+                    ?: fetchHttpsText("https://$domain/security.txt")
+            }
             val headersJob = async { fetchHttpsHeaders("https://$domain/") }
 
-            val mtaTxt = mtaStsDnsJob.await().records.firstOrNull { it.value.contains("v=STSv1", ignoreCase = true) }
-            val bimiTxt = bimiJob.await().records.firstOrNull { it.value.contains("v=BIMI1", ignoreCase = true) }
+            val mtaResp = mtaStsDnsJob.await()
+            val bimiResp = bimiJob.await()
+            val mtaTxt = mtaResp.records.firstOrNull { it.value.contains("v=STSv1", ignoreCase = true) }
+            val bimiTxt = bimiResp.records.firstOrNull { it.value.contains("v=BIMI1", ignoreCase = true) }
             val tlsaSummary = tlsaJob.await()
             val mtaPolicyText = mtaStsPolicyJob.await().orEmpty()
             val secTxt = secTxtJob.await().orEmpty()
             val headers = headersJob.await()
+
+            val domainResolves = runCatching { InetAddress.getByName(domain) }.isSuccess
+            if (headers.isEmpty() && !domainResolves && mtaTxt == null && bimiTxt == null && tlsaSummary.isBlank()) {
+                return@coroutineScope DomainDeepSecurityResult(
+                    domain = domain,
+                    error = "Domain unreachable or offline"
+                )
+            }
 
             val mtaMode = Regex("mode:\\s*(enforce|testing|none)", RegexOption.IGNORE_CASE)
                 .find(mtaPolicyText)?.groupValues?.getOrNull(1)?.lowercase(Locale.US).orEmpty()
@@ -1059,8 +1182,8 @@ class ApexSecurityDiagnosticsEngine(
         val q = WireProtocolCodec.buildDnsQuery("_443._tcp.$domain", qType = 52, txId = txId, enableDnssecEdns0 = true)
             ?: return ""
         val parsed = ultraDiagnostics.sendUdpDnsRaw("1.1.1.1", 53, q, txId, 2_200) ?: return ""
-        val rec = parsed.records.firstOrNull() ?: return ""
-        return "${rec.type} TTL ${rec.ttlSeconds}s (${rec.value.take(40)})"
+        val rec = parsed.records.firstOrNull { it.type == "TLSA" } ?: return ""
+        return "TLSA TTL ${rec.ttlSeconds}s: ${rec.value.take(64)}"
     }
 
     private fun fetchHttpsText(urlStr: String): String? = runCatching {
@@ -1069,6 +1192,7 @@ class ApexSecurityDiagnosticsEngine(
             readTimeout = 3_000
             instanceFollowRedirects = true
             useCaches = false
+            setRequestProperty("User-Agent", "WiCellLog/4.0")
         }
         try {
             if (conn.responseCode !in 200..299) return@runCatching null
@@ -1085,6 +1209,7 @@ class ApexSecurityDiagnosticsEngine(
             readTimeout = 3_000
             instanceFollowRedirects = true
             useCaches = false
+            setRequestProperty("User-Agent", "WiCellLog/4.0")
         }
         try {
             conn.connect()
@@ -1142,6 +1267,7 @@ class ApexSecurityDiagnosticsEngine(
                                 connectTimeout = 3_000
                                 readTimeout = 3_000
                                 useCaches = false
+                                setRequestProperty("User-Agent", "WiCellLog/4.0")
                             }
                             try {
                                 if (conn.responseCode in 200..299) {
@@ -1215,6 +1341,7 @@ class ApexSecurityDiagnosticsEngine(
             connectTimeout = timeoutMs
             readTimeout = timeoutMs
             useCaches = false
+            setRequestProperty("User-Agent", "WiCellLog/4.0")
             setRequestProperty("Connection", "close")
         }
         try {
@@ -1243,9 +1370,7 @@ class ApexSecurityDiagnosticsEngine(
 
     suspend fun runHappyEyeballsRace(hostInput: String = "cloudflare.com"): HappyEyeballsResult =
         withContext(Dispatchers.IO) {
-            val host = hostInput.trim()
-                .removePrefix("https://").removePrefix("http://")
-                .substringBefore("/").substringBefore(":")
+            val (host, _) = parseHostAndPort(hostInput, 443)
             if (host.isBlank()) {
                 return@withContext HappyEyeballsResult(
                     host = hostInput, ipv4 = null, ipv6 = null, deltaMs = null,
@@ -1304,20 +1429,30 @@ class ApexSecurityDiagnosticsEngine(
         return runCatching {
             val t0 = System.nanoTime()
             val raw = Socket()
-            raw.connect(InetSocketAddress(addr, 443), 3_000)
-            val tTcp = System.nanoTime()
-            val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
-            (factory.createSocket(raw, sniHost, 443, true) as SSLSocket).use { ssl ->
-                val params = ssl.sslParameters
-                runCatching { params.serverNames = listOf(SNIHostName(sniHost)) }
-                ssl.sslParameters = params
-                ssl.soTimeout = 3_000
-                ssl.startHandshake()
+            val tTcp: Long
+            val ssl: SSLSocket
+            try {
+                raw.connect(InetSocketAddress(addr, 443), 3_000)
+                tTcp = System.nanoTime()
+                val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
+                ssl = factory.createSocket(raw, sniHost, 443, true) as SSLSocket
+            } catch (e: Throwable) {
+                runCatching { raw.close() }
+                throw e
+            }
+            ssl.use { sock ->
+                val params = sock.sslParameters
+                if (!sniHost.contains(":") && sniHost.any { it.isLetter() }) {
+                    runCatching { params.serverNames = listOf(SNIHostName(sniHost)) }
+                }
+                sock.sslParameters = params
+                sock.soTimeout = 3_000
+                sock.startHandshake()
                 val tTls = System.nanoTime()
-                val req = "HEAD / HTTP/1.1\r\nHost: $sniHost\r\nConnection: close\r\n\r\n"
-                ssl.outputStream.write(req.toByteArray(StandardCharsets.US_ASCII))
-                ssl.outputStream.flush()
-                val br = BufferedReader(InputStreamReader(ssl.inputStream))
+                val req = "HEAD / HTTP/1.1\r\nHost: $sniHost\r\nUser-Agent: WiCellLog/4.0\r\nConnection: close\r\n\r\n"
+                sock.outputStream.write(req.toByteArray(StandardCharsets.US_ASCII))
+                sock.outputStream.flush()
+                val br = BufferedReader(InputStreamReader(sock.inputStream))
                 br.readLine()
                 val tTtfb = System.nanoTime()
                 val tcpMs = (tTcp - t0) / 1_000_000.0
@@ -1349,55 +1484,56 @@ class ApexSecurityDiagnosticsEngine(
 
     suspend fun probeHttp3Quic(hostInput: String = "cloudflare.com", port: Int = 443): QuicHttp3ProbeResult =
         withContext(Dispatchers.IO) {
-            val host = hostInput.trim()
-                .removePrefix("https://").removePrefix("http://")
-                .substringBefore("/").substringBefore(":")
+            val (host, resolvedPort) = parseHostAndPort(hostInput, port)
             if (host.isBlank()) {
                 return@withContext QuicHttp3ProbeResult(host = hostInput, port = port, quicReachable = false, udpRttMs = null, error = "Invalid host")
             }
             val addr = runCatching { InetAddress.getByName(host) }.getOrNull()
-                ?: return@withContext QuicHttp3ProbeResult(host = host, port = port, quicReachable = false, udpRttMs = null, error = "DNS lookup failed")
+                ?: return@withContext QuicHttp3ProbeResult(host = host, port = resolvedPort, quicReachable = false, udpRttMs = null, error = "DNS lookup failed")
 
             val probe = ApexProtocolCodec.buildQuicVersionNegotiationProbe()
             val result = runCatching {
                 DatagramSocket().use { sock ->
                     sock.soTimeout = 2_200
                     val t0 = System.nanoTime()
-                    sock.send(DatagramPacket(probe, probe.size, addr, port))
+                    sock.send(DatagramPacket(probe, probe.size, addr, resolvedPort))
                     val buf = ByteArray(1500)
                     val dp = DatagramPacket(buf, buf.size)
                     sock.receive(dp)
                     val rttMs = (System.nanoTime() - t0) / 1_000_000.0
                     val versions = ApexProtocolCodec.parseQuicVersionNegotiation(dp.data, dp.length)
+                    val isLongHeader = dp.length >= 7 && (dp.data[0].toInt() and 0x80) != 0
                     if (versions != null) {
                         QuicHttp3ProbeResult(
                             host = host,
-                            port = port,
+                            port = resolvedPort,
                             quicReachable = true,
                             udpRttMs = rttMs,
                             supportedVersions = versions,
                             udp443LikelyBlocked = false
                         )
-                    } else {
+                    } else if (isLongHeader) {
                         QuicHttp3ProbeResult(
                             host = host,
-                            port = port,
+                            port = resolvedPort,
                             quicReachable = true,
                             udpRttMs = rttMs,
-                            supportedVersions = listOf("QUIC UDP Reply"),
+                            supportedVersions = listOf("QUIC Long-Header Reply"),
                             udp443LikelyBlocked = false
                         )
+                    } else {
+                        null
                     }
                 }
             }.getOrNull()
 
             result ?: QuicHttp3ProbeResult(
                 host = host,
-                port = port,
+                port = resolvedPort,
                 quicReachable = false,
                 udpRttMs = null,
                 udp443LikelyBlocked = true,
-                error = "No UDP:$port QUIC response (UDP/443 may be blocked or host has no HTTP/3)"
+                error = "No UDP:$resolvedPort QUIC response (UDP/$resolvedPort may be blocked or host has no HTTP/3)"
             )
         }
 

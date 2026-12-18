@@ -121,26 +121,44 @@ fun WifiRfLabTab(viewModel: MainViewModel) {
             ) {
                 if (connectedAp == null) {
                     Text(
-                        text = if (wifi.isConnected) "Scan nearby Wi-Fi to inspect full beacon IEs for ${wifi.ssid}." else stringResource(R.string.wifi_sticky_status_disconnected),
+                        text = if (wifi.isConnected) {
+                            stringResource(R.string.apex_beacon_scan_prompt, wifi.ssid)
+                        } else {
+                            stringResource(R.string.wifi_sticky_status_disconnected)
+                        },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 } else {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         MetricPill("BSS Color", connectedAp.bssColor?.toString() ?: "—", WifiCyan, Modifier.weight(1f))
-                        MetricPill("Country IE", connectedAp.countryCode.ifBlank { "—" }, SignalExcellent, Modifier.weight(1f))
-                        MetricPill("PMF 802.11w", if (connectedAp.pmfRequired) "Required" else if (connectedAp.supportsPmf) "Capable" else "Off", if (connectedAp.pmfRequired) SignalExcellent else SignalFair, Modifier.weight(1f))
+                        MetricPill(stringResource(R.string.apex_lbl_country_ie), connectedAp.countryCode.ifBlank { "—" }, SignalExcellent, Modifier.weight(1f))
+                        MetricPill(
+                            "PMF 802.11w",
+                            when {
+                                connectedAp.pmfRequired -> stringResource(R.string.apex_lbl_required)
+                                connectedAp.supportsPmf -> stringResource(R.string.apex_lbl_capable)
+                                else -> stringResource(R.string.apex_lbl_off)
+                            },
+                            if (connectedAp.pmfRequired) SignalExcellent else SignalFair,
+                            Modifier.weight(1f)
+                        )
                     }
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MetricPill("TWT Resp.", if (connectedAp.supportsTwtResponder) "Yes" else "No", if (connectedAp.supportsTwtResponder) SignalExcellent else MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+                        MetricPill(
+                            "TWT Resp.",
+                            if (connectedAp.supportsTwtResponder) stringResource(R.string.apex_lbl_yes) else stringResource(R.string.apex_lbl_no),
+                            if (connectedAp.supportsTwtResponder) SignalExcellent else MaterialTheme.colorScheme.onSurface,
+                            Modifier.weight(1f)
+                        )
                         MetricPill("EHT 320/4K", "${if (connectedAp.supportsEht320Mhz) "320M" else "—"} / ${if (connectedAp.supports4096Qam) "4K" else "—"}", WifiCyan, Modifier.weight(1f))
-                        MetricPill("Vendor IEs", "${connectedAp.vendorIeCount}", if (connectedAp.vendorIeCount <= 4) SignalExcellent else SignalFair, Modifier.weight(1f))
+                        MetricPill(stringResource(R.string.apex_lbl_vendor_ies), "${connectedAp.vendorIeCount}", if (connectedAp.vendorIeCount <= 4) SignalExcellent else SignalFair, Modifier.weight(1f))
                     }
                     if (connectedAp.vendorOuiTags.isNotEmpty()) {
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "Vendor OUI Tags: ${connectedAp.vendorOuiTags.joinToString(", ")}",
+                            text = stringResource(R.string.apex_lbl_vendor_ouis_fmt, connectedAp.vendorOuiTags.joinToString(", ")),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -171,7 +189,14 @@ fun WifiRfLabTab(viewModel: MainViewModel) {
                 } else {
                     bssReport.collisions.take(6).forEach { c ->
                         Text(
-                            text = "• ${c.band.label} Ch ${c.channel}: Color #${c.bssColor} collision (${c.collidingSsids.take(3).joinToString()}) → Switch to Color #${c.recommendedColor}",
+                            text = stringResource(
+                                R.string.apex_bss_collision_fmt,
+                                c.band.label,
+                                c.channel,
+                                c.bssColor,
+                                c.collidingSsids.take(3).joinToString(),
+                                c.recommendedColor
+                            ),
                             style = MaterialTheme.typography.bodySmall,
                             color = SignalFair
                         )
@@ -220,7 +245,13 @@ fun WifiRfLabTab(viewModel: MainViewModel) {
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "${r.modulationLabel} • EIRP ${"%.1f".format(Locale.US, r.eirpDbm)} dBm • Noise Floor ${"%.1f".format(Locale.US, r.thermalNoiseFloorDbm)} dBm • Margin ${"%.1f".format(Locale.US, r.fadeMarginDb)} dB",
+                        text = stringResource(
+                            R.string.apex_mcs_summary_fmt,
+                            r.modulationLabel,
+                            "%.1f".format(Locale.US, r.eirpDbm),
+                            "%.1f".format(Locale.US, r.thermalNoiseFloorDbm),
+                            "%.1f".format(Locale.US, r.fadeMarginDb)
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -249,7 +280,11 @@ fun WifiRfLabTab(viewModel: MainViewModel) {
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Roaming cell-edge target: ${multiApPlan.targetRoamingEdgeDbm} dBm • 2.4 GHz set ${multiApPlan.bandPowerOffsetDb} dB lower than 5 GHz to enforce band steering.",
+                    text = stringResource(
+                        R.string.apex_multiap_note_fmt,
+                        multiApPlan.targetRoamingEdgeDbm,
+                        multiApPlan.bandPowerOffsetDb
+                    ),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -284,39 +319,59 @@ fun WifiEnterpriseAndMitmSecurityCards(viewModel: MainViewModel) {
         SectionCard(
             title = stringResource(R.string.apex_wifi_enterprise_title),
             subtitle = stringResource(R.string.apex_wifi_enterprise_subtitle),
-            trailing = { GradeBadge(enterpriseAudit.grade) }
+            trailing = {
+                if (wifi.isConnected) GradeBadge(enterpriseAudit.grade)
+                else Icon(Icons.Default.Security, contentDescription = null, tint = WifiCyan)
+            }
         ) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                MetricPill("Score", "${enterpriseAudit.scorePercent}% (${enterpriseAudit.earnedPoints}/${enterpriseAudit.maxPoints})", if (enterpriseAudit.scorePercent >= 75) SignalExcellent else SignalFair, Modifier.weight(1f))
-                MetricPill("WPA3 Guard", if (enterpriseAudit.wpa3DowngradeRisk) "Transition" else if (enterpriseAudit.deauthVulnerable) "No PMFR" else "Hardened", if (!enterpriseAudit.deauthVulnerable && !enterpriseAudit.wpa3DowngradeRisk) SignalExcellent else SignalFair, Modifier.weight(1f))
-            }
-            if (enterpriseAudit.wpa3DowngradeRisk) {
-                Spacer(Modifier.height(4.dp))
-                Text(stringResource(R.string.apex_wifi_downgrade_warn), style = MaterialTheme.typography.labelSmall, color = SignalFair)
-            }
-            if (enterpriseAudit.deauthVulnerable) {
-                Spacer(Modifier.height(2.dp))
-                Text(stringResource(R.string.apex_wifi_deauth_warn), style = MaterialTheme.typography.labelSmall, color = SignalCritical)
-            }
-            Spacer(Modifier.height(6.dp))
-            enterpriseAudit.checks.forEach { chk ->
-                val col = when (chk.outcome) {
-                    CheckOutcome.PASS -> SignalExcellent
-                    CheckOutcome.PARTIAL -> SignalFair
-                    CheckOutcome.FAIL, CheckOutcome.CRITICAL -> SignalCritical
-                }
+            if (!wifi.isConnected) {
                 Text(
-                    text = "${if (chk.outcome == CheckOutcome.PASS) "✓" else "⚠"} ${localizedWifiAuditCheck(chk.code)} (${chk.earnedPoints}/${chk.maxPoints}) — ${chk.evidence}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = col
+                    text = stringResource(R.string.wifi_sticky_status_disconnected),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-            }
-            Spacer(Modifier.height(8.dp))
-            OutlinedButton(
-                onClick = { viewModel.recordEnterpriseWifiAudit() },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(stringResource(R.string.apex_wifi_save_audit))
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MetricPill(stringResource(R.string.apex_lbl_score), "${enterpriseAudit.scorePercent}% (${enterpriseAudit.earnedPoints}/${enterpriseAudit.maxPoints})", if (enterpriseAudit.scorePercent >= 75) SignalExcellent else SignalFair, Modifier.weight(1f))
+                    MetricPill(
+                        stringResource(R.string.apex_lbl_wpa3_guard),
+                        when {
+                            enterpriseAudit.wpa3DowngradeRisk -> stringResource(R.string.apex_val_transition)
+                            enterpriseAudit.deauthVulnerable -> "No PMF-R"
+                            else -> stringResource(R.string.apex_val_hardened)
+                        },
+                        if (!enterpriseAudit.deauthVulnerable && !enterpriseAudit.wpa3DowngradeRisk) SignalExcellent else SignalFair,
+                        Modifier.weight(1f)
+                    )
+                }
+                if (enterpriseAudit.wpa3DowngradeRisk) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(stringResource(R.string.apex_wifi_downgrade_warn), style = MaterialTheme.typography.labelSmall, color = SignalFair)
+                }
+                if (enterpriseAudit.deauthVulnerable) {
+                    Spacer(Modifier.height(2.dp))
+                    Text(stringResource(R.string.apex_wifi_deauth_warn), style = MaterialTheme.typography.labelSmall, color = SignalCritical)
+                }
+                Spacer(Modifier.height(6.dp))
+                enterpriseAudit.checks.forEach { chk ->
+                    val col = when (chk.outcome) {
+                        CheckOutcome.PASS -> SignalExcellent
+                        CheckOutcome.PARTIAL -> SignalFair
+                        CheckOutcome.FAIL, CheckOutcome.CRITICAL -> SignalCritical
+                    }
+                    Text(
+                        text = "${if (chk.outcome == CheckOutcome.PASS) "✓" else "⚠"} ${localizedWifiAuditCheck(chk.code)} (${chk.earnedPoints}/${chk.maxPoints}) — ${chk.evidence}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = col
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { viewModel.recordEnterpriseWifiAudit() },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.apex_wifi_save_audit))
+                }
             }
         }
 
@@ -352,9 +407,9 @@ fun WifiEnterpriseAndMitmSecurityCards(viewModel: MainViewModel) {
                 )
                 Spacer(Modifier.height(6.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MetricPill("Captive", if (rep.captivePortalDetected) "YES" else "None", if (rep.captivePortalDetected) SignalFair else SignalExcellent, Modifier.weight(1f))
-                    MetricPill("SSL Strip", if (rep.sslStrippingDetected) "ALERT" else "Clean", if (rep.sslStrippingDetected) SignalCritical else SignalExcellent, Modifier.weight(1f))
-                    MetricPill("TLS Proxy", if (rep.tlsMitmProxySuspected) "ALERT" else "Clean", if (rep.tlsMitmProxySuspected) SignalCritical else SignalExcellent, Modifier.weight(1f))
+                    MetricPill(stringResource(R.string.apex_lbl_captive), if (rep.captivePortalDetected) stringResource(R.string.apex_lbl_yes) else stringResource(R.string.apex_val_none), if (rep.captivePortalDetected) SignalFair else SignalExcellent, Modifier.weight(1f))
+                    MetricPill("SSL Strip", if (rep.sslStrippingDetected) stringResource(R.string.apex_val_alert) else stringResource(R.string.apex_val_clean), if (rep.sslStrippingDetected) SignalCritical else SignalExcellent, Modifier.weight(1f))
+                    MetricPill("TLS Proxy", if (rep.tlsMitmProxySuspected) stringResource(R.string.apex_val_alert) else stringResource(R.string.apex_val_clean), if (rep.tlsMitmProxySuspected) SignalCritical else SignalExcellent, Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
@@ -364,7 +419,7 @@ fun WifiEnterpriseAndMitmSecurityCards(viewModel: MainViewModel) {
                 )
                 if (rep.observedLeafIssuer.isNotBlank()) {
                     Text(
-                        text = "Canary Issuer: ${rep.observedLeafIssuer.take(90)}",
+                        text = stringResource(R.string.apex_mitm_issuer_fmt, rep.observedLeafIssuer.take(90)),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -384,21 +439,21 @@ fun WifiEnterpriseAndMitmSecurityCards(viewModel: MainViewModel) {
             macReport?.let { m ->
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MetricPill(
-                        "Local MAC",
+                        stringResource(R.string.apex_lbl_local_mac),
                         when (m.localMacIsRandomized) {
-                            true -> "Randomized"
-                            false -> "Hardware OUI"
-                            null -> "OS Shielded"
+                            true -> stringResource(R.string.apex_val_randomized)
+                            false -> stringResource(R.string.apex_val_hw_oui)
+                            null -> stringResource(R.string.apex_val_os_shielded)
                         },
                         if (m.localMacIsRandomized != false) SignalExcellent else SignalFair,
                         Modifier.weight(1f)
                     )
                     MetricPill(
-                        "Scan Throttle",
+                        stringResource(R.string.apex_lbl_scan_throttle),
                         when (m.androidScanThrottleEnabled) {
                             true -> "ON (4/2m)"
                             false -> "OFF (Dev)"
-                            null -> "OS Default"
+                            null -> stringResource(R.string.apex_val_os_default)
                         },
                         if (m.androidScanThrottleEnabled == false) SignalExcellent else WifiCyan,
                         Modifier.weight(1f)
@@ -406,7 +461,7 @@ fun WifiEnterpriseAndMitmSecurityCards(viewModel: MainViewModel) {
                 }
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "Nearby APs: ${m.nearbyRandomizedApCount} randomized/virtual BSSIDs • ${m.nearbyHardwareOuiApCount} hardware OUIs",
+                    text = stringResource(R.string.apex_mac_nearby_fmt, m.nearbyRandomizedApCount, m.nearbyHardwareOuiApCount),
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

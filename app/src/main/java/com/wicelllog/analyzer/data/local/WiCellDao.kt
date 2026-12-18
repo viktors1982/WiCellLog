@@ -176,6 +176,9 @@ interface WiCellDao {
     @Query("DELETE FROM security_audit_history")
     suspend fun clearSecurityAudits()
 
+    @Query("DELETE FROM security_audit_history WHERE timestampMs < :cutoffMs")
+    suspend fun deleteSecurityAuditsOlderThan(cutoffMs: Long): Int
+
     // v4.0 Feature #78: Gateway Identity Baseline Watchdog
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertGatewayBaseline(baseline: GatewayBaselineEntity)

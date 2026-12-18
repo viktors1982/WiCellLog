@@ -36,10 +36,11 @@ class ApexRfSecurityEngineTest {
         val heCaps = WifiIeDecoder.RawInformationElement(WifiIeDecoder.IE_EXTENSION, byteArrayOf(0x04, 0, 0, 0, 0, 0), idExt = WifiIeDecoder.EXT_HE_CAPABILITIES)
         // HE Operation (ID 255, Ext 36): bytes 0..2 params, byte 3 = BSS Color 27 (0x1B)
         val heOp = WifiIeDecoder.RawInformationElement(WifiIeDecoder.IE_EXTENSION, byteArrayOf(0, 0, 0, 27), idExt = WifiIeDecoder.EXT_HE_OPERATION)
-        // EHT Capabilities (ID 255, Ext 108): bytes 0..1 MAC, byte 2 bit 1 (0x02) = 320 MHz, byte 8 bit 0 (0x01) = 4096-QAM
+        // EHT Capabilities (ID 255, Ext 108): bytes 0..1 MAC, bytes 2..10 PHY (phy_cap_info[0..8]):
+        // payload[2] bit 1 (0x02) = 320 MHz in 6 GHz; payload[10] bit 1 (0x02) = 4096-QAM wider-BW DL OFDMA
         val ehtCaps = WifiIeDecoder.RawInformationElement(
             WifiIeDecoder.IE_EXTENSION,
-            byteArrayOf(0, 0, 0x02, 0, 0, 0, 0, 0, 0x01, 0, 0),
+            byteArrayOf(0, 0, 0x02, 0, 0, 0, 0, 0, 0, 0, 0x02),
             idExt = WifiIeDecoder.EXT_EHT_CAPABILITIES
         )
         // RSN IE (ID 48): Version 1, Group CCMP (00:0F:AC:04), 1 pairwise CCMP, 1 AKM SAE, RSN Caps = 0x00C0 (MFPR+MFPC)
@@ -72,6 +73,16 @@ class ApexRfSecurityEngineTest {
         assertFalse(flags.hasLegacyTkipCipher)
         assertEquals(1, flags.vendorIeCount)
         assertTrue(flags.vendorOuiTags.contains("Ubiquiti"))
+
+        // Regression test: payload[8] = 0x01 (phy_cap_info[6] bit 0) MUST NOT false-positive as 4096-QAM,
+        // and payload[10] = 0x01 (1024-QAM bit) MUST NOT false-positive as 4096-QAM; MCS 12-13 byte [13] MUST trigger.
+        val ehtNo4k = WifiIeDecoder.parseEhtCapabilities(byteArrayOf(0, 0, 0x02, 0, 0, 0, 0, 0, 0x01, 0, 0x01, 0x22, 0x22, 0x00))
+        assertTrue(ehtNo4k.first)
+        assertFalse("phy_cap_info[6] bit 0 / 1024-QAM bit must not trigger 4096-QAM", ehtNo4k.second)
+
+        val ehtMcs4k = WifiIeDecoder.parseEhtCapabilities(byteArrayOf(0, 0, 0x00, 0, 0, 0, 0, 0, 0, 0, 0, 0x22, 0x22, 0x22))
+        assertFalse(ehtMcs4k.first)
+        assertTrue("Non-zero EHT-MCS 12-13 NSS octet at payload[13] must trigger 4096-QAM", ehtMcs4k.second)
     }
 
     @Test
@@ -108,6 +119,11 @@ class ApexRfSecurityEngineTest {
         val weakRes = ApexRfSecurityEngine.auditWifiEnterpriseSecurity(connWeak, listOf(weakAp))
         assertTrue("Expected < 50% for Open+WPS AP, got ${weakRes.scorePercent}", weakRes.scorePercent < 50)
         assertTrue(weakRes.deauthVulnerable)
+
+        // Regression test: disconnected Wi-Fi must score 0 with empty checks (not a fake 63% Grade C)
+        val disconnRes = ApexRfSecurityEngine.auditWifiEnterpriseSecurity(WifiConnectionInfo(isConnected = false), listOf(strongAp))
+        assertEquals(0, disconnRes.scorePercent)
+        assertTrue(disconnRes.checks.isEmpty())
     }
 
     @Test
@@ -122,11 +138,39 @@ class ApexRfSecurityEngineTest {
         assertTrue(mcs.phyRateMbps > 600.0)
         assertTrue(mcs.estimatedTcpMbps > 400.0)
         assertNull(ApexRfSecurityEngine.computeWifiMcsLinkBudget(20.0, 0.0, 0.0, 0.0, 5200.0, -5.0, 0.0, 80, 2, WifiStandard.WIFI_6))
+        assertNull(ApexRfSecurityEngine.computeWifiMcsLinkBudget(20.0, Double.NaN, 0.0, 0.0, 5200.0, 10.0, 0.0, 80, 2, WifiStandard.WIFI_6))
 
+        // Regression test: Wi-Fi 5 with 320 MHz requested must clamp cleanly to 160 MHz (not fall back to 20 MHz!)
+        val wifi5Clamped = ApexRfSecurityEngine.computeWifiMcsLinkBudget(
+            20.0, 3.0, 0.0, 0.5, 5200.0, 4.0, 0.0, 320, 2, WifiStandard.WIFI_5
+        )
+        val wifi5At160 = ApexRfSecurityEngine.computeWifiMcsLinkBudget(
+            20.0, 3.0, 0.0, 0.5, 5200.0, 4.0, 0.0, 160, 2, WifiStandard.WIFI_5
+        )
+        assertNotNull(wifi5Clamped)
+        assertEquals(wifi5At160!!.phyRateMbps, wifi5Clamped!!.phyRateMbps, 0.1)
+
+        // Regression test: Multi-AP 3-AP plan (80 MHz on 5 GHz, 160 MHz on 6 GHz) MUST assign strictly non-overlapping blocks
         val plan = ApexRfSecurityEngine.buildMultiApChannelPlan(emptyList(), apCount = 3)
         assertEquals(3, plan.items.size)
         assertEquals(3, plan.items.map { it.channel24 }.distinct().size)
         assertEquals(3, plan.items.map { it.bssColor }.distinct().size)
+        val block80Ids = plan.items.map { ch ->
+            when (ch.channel5) {
+                in 36..48 -> 1
+                in 52..64 -> 2
+                in 100..112 -> 3
+                in 116..128 -> 4
+                in 132..144 -> 5
+                in 149..161 -> 6
+                else -> ch.channel5
+            }
+        }
+        assertEquals("80 MHz 5 GHz channels must not overlap across APs: ${plan.items.map { it.channel5 }}", 3, block80Ids.distinct().size)
+        val plan5 = ApexRfSecurityEngine.buildMultiApChannelPlan(emptyList(), apCount = 5)
+        assertEquals(40, plan5.items.first().width5Mhz)
+        assertEquals("5 APs on 40 MHz must all get distinct 40 MHz blocks", 5, plan5.items.map { it.channel5 }.distinct().size)
+        assertEquals("5 APs on 6 GHz 160 MHz must get 5 distinct 160 MHz blocks", 5, plan5.items.map { it.channel6Psc / 32 }.distinct().size)
 
         assertEquals(true, ApexRfSecurityEngine.isLocallyAdministeredMac("DA:A1:19:44:55:66"))
         assertEquals(false, ApexRfSecurityEngine.isLocallyAdministeredMac("00:15:6D:44:55:66"))
@@ -191,6 +235,18 @@ class ApexRfSecurityEngineTest {
         assertTrue(pci.pilotPollutionDetected)
         assertTrue(pci.findings.any { it.collisionType == PciCollisionType.MOD_30_UL_DMRS_COLLISION })
 
+        // Regression test: neighbor in same band (n78) but DIFFERENT ARFCN carrier MUST NOT cause PCI collision or pilot pollution!
+        val diffCarrierNeighbors = listOf(
+            NeighborCellSnapshot(CellGeneration.NR_5G_SA, 12, 650000, "n78", -84, -10, null, null, 0),
+            NeighborCellSnapshot(CellGeneration.NR_5G_SA, 15, 650000, "n78", -85, -10, null, null, -1),
+            NeighborCellSnapshot(CellGeneration.NR_5G_SA, 18, 650000, "n78", -86, -10, null, null, -2)
+        )
+        val pciDiffArfcn = ApexRfSecurityEngine.analyzePciCollisionsAndPilotPollution(serving, diffCarrierNeighbors)
+        assertEquals(0, pciDiffArfcn.sameLayerNeighborCount)
+        assertEquals(0, pciDiffArfcn.exactCollisions)
+        assertEquals(0, pciDiffArfcn.mod3Collisions)
+        assertFalse(pciDiffArfcn.pilotPollutionDetected)
+
         // Forced 2G downgrade anomaly check
         val gsmServing = serving.copy(generation = CellGeneration.GSM_2G, rsrpDbm = null, rssiDbm = -68, timingAdvance = 0)
         val prior5g = listOf(RfSampleEntity(timestampMs = 1_000_000L, cellGeneration = "5G SA", cellTac = 100))
@@ -205,6 +261,12 @@ class ApexRfSecurityEngineTest {
         assertEquals(1.00, tilt!!.optimalDowntiltDeg, 0.05)
         assertTrue(tilt.isWithinRadioHorizon)
         assertTrue(tilt.radioHorizonKm > 30.0)
+        assertTrue("Outer footprint must not exceed radio horizon", tilt.outerFootprintMeters <= tilt.radioHorizonKm * 1000.0 + 1.0)
+
+        // Regression test: UE higher than tower (e.g. high-rise floor) produces negative uptilt gracefully
+        val uptilt = ApexRfSecurityEngine.computeAntennaDowntilt(towerHeightMeters = 20.0, ueHeightMeters = 45.0, distanceKm = 1.0, verticalBeamwidthDeg = 8.0)
+        assertNotNull(uptilt)
+        assertTrue(uptilt!!.optimalDowntiltDeg < 0.0)
 
         // Thermal Link Budget
         val budget = ApexRfSecurityEngine.computeCellThermalLinkBudget(serving)

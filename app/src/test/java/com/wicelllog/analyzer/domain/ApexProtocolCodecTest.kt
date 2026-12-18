@@ -30,6 +30,17 @@ class ApexProtocolCodecTest {
         assertEquals("MikroTik RB5009", parsed!!.friendlyName)
         assertEquals("http://192.168.1.1:5000/upnp/control/WANIPConn1", parsed.controlUrl)
 
+        // Regression test: <URLBase> + relative controlURL without leading slash resolves per RFC 3986
+        val relXml = """
+            <root><URLBase>http://192.168.1.1:49152/igd/</URLBase><device><friendlyName>OpenWrt</friendlyName>
+            <serviceList><service>
+              <serviceType>urn:schemas-upnp-org:service:WANIPConnection:2</serviceType>
+              <controlURL>ctl/IPConn</controlURL>
+            </service></serviceList></device></root>
+        """.trimIndent()
+        val relParsed = ApexProtocolCodec.parseUpnpIgdDescriptor(relXml, "http://192.168.1.1:49152/rootDesc.xml")
+        assertEquals("http://192.168.1.1:49152/igd/ctl/IPConn", relParsed!!.controlUrl)
+
         val extXml = "<u:GetExternalIPAddressResponse><NewExternalIPAddress>203.0.113.42</NewExternalIPAddress></u:GetExternalIPAddressResponse>"
         assertEquals("203.0.113.42", ApexProtocolCodec.parseSoapExternalIp(extXml))
 
@@ -156,6 +167,19 @@ class ApexProtocolCodecTest {
 
         val mikrotikOld = ApexProtocolCodec.matchBannerCves("192.168.1.1", "MikroTik RouterOS 6.40.5")
         assertTrue(mikrotikOld.any { it.cveId == "CVE-2018-14847" })
+        // Single-digit minor version regression check
+        val mikrotikSingleDigit = ApexProtocolCodec.matchBannerCves("192.168.1.1", "MikroTik RouterOS 6.7")
+        assertTrue(mikrotikSingleDigit.any { it.cveId == "CVE-2018-14847" })
+
+        // Verified real CVE mappings (Dropbear Terrapin, nginx DNS resolver, lighttpd overflow, CUPS)
+        val dropbear = ApexProtocolCodec.matchBannerCves("192.168.1.1:22", "SSH-2.0-dropbear_2022.83")
+        assertTrue(dropbear.any { it.cveId == "CVE-2023-48795" })
+        val nginxOld = ApexProtocolCodec.matchBannerCves("192.168.1.10:80", "Server: nginx/1.18.0")
+        assertTrue(nginxOld.any { it.cveId == "CVE-2021-23017" })
+        val lighttpdOld = ApexProtocolCodec.matchBannerCves("192.168.1.1:80", "Server: lighttpd/1.4.9")
+        assertTrue(lighttpdOld.any { it.cveId == "CVE-2019-11072" })
+        val cupsOld = ApexProtocolCodec.matchBannerCves("192.168.1.20:631", "Server: CUPS/2.4.5")
+        assertTrue(cupsOld.any { it.cveId == "CVE-2023-4504" })
 
         val romPager = ApexProtocolCodec.matchBannerCves("192.168.1.1:80", "Server: RomPager/4.07 UPnP/1.0")
         assertTrue(romPager.any { it.cveId == "CVE-2014-9222" })
@@ -166,6 +190,10 @@ class ApexProtocolCodecTest {
         val probe = ApexProtocolCodec.buildQuicVersionNegotiationProbe()
         assertEquals(1200, probe.size)
         assertEquals(0xC0, probe[0].toInt() and 0xFF)
+        // Regression test: short DCID (< 8 bytes) must be padded safely without ArrayIndexOutOfBoundsException
+        val shortDcidProbe = ApexProtocolCodec.buildQuicVersionNegotiationProbe(dcid = byteArrayOf(1, 2), scid = ByteArray(0))
+        assertEquals(1200, shortDcidProbe.size)
+        assertEquals(8, shortDcidProbe[5].toInt() and 0xFF)
 
         // Synthetic QUIC Version Negotiation reply advertising v1 (0x00000001) + v2 (0x6B3343CF) + grease
         val vn = byteArrayOf(
@@ -194,6 +222,23 @@ class ApexProtocolCodecTest {
         )
         assertEquals(BleTrackerType.APPLE_AIRTAG_FINDMY, airtagType)
         assertTrue(airtagSusp)
+
+        // Regression test: nearby Apple iPhone/Mac/iPad (0x12, length 0x02) MUST NOT trigger AirTag stalker alert!
+        val (nearbyIphone, nearbySusp) = ApexProtocolCodec.classifyBleAdvertisement(
+            deviceName = "",
+            manufacturerId = 0x004C,
+            manufacturerData = byteArrayOf(0x12, 0x02, 0x00, 0x00),
+            serviceUuids16Hex = emptyList()
+        )
+        assertEquals(BleTrackerType.STANDARD_BLE, nearbyIphone)
+        assertFalse(nearbySusp)
+
+        // BLE random address classification (RPA 0x40..0x7F and Static Random 0xC0..0xFF)
+        assertTrue(ApexProtocolCodec.isBleRandomAddress("52:11:22:33:44:55"))
+        assertTrue(ApexProtocolCodec.isBleRandomAddress("41:11:22:33:44:55")) // RPA without Ethernet LAA bit
+        assertTrue(ApexProtocolCodec.isBleRandomAddress("D4:AA:BB:CC:DD:EE"))
+        assertFalse(ApexProtocolCodec.isBleRandomAddress("00:0C:42:11:22:33")) // MikroTik public OUI
+        assertFalse(ApexProtocolCodec.isBleRandomAddress("D4:01:C3:11:22:33")) // MikroTik registered public OUI despite 0xD4 MSB
 
         val (smartTag, stSusp) = ApexProtocolCodec.classifyBleAdvertisement("", null, null, listOf("FD5A"))
         assertEquals(BleTrackerType.SAMSUNG_SMARTTAG, smartTag)
@@ -237,5 +282,64 @@ class ApexProtocolCodecTest {
         assertFalse(ApexProtocolCodec.isSmbV1AcceptedResponse(tiny))
         assertNull(ApexProtocolCodec.parseQuicVersionNegotiation(tiny))
         assertTrue(ApexProtocolCodec.matchBannerCves("host", "").isEmpty())
+        assertNull(ApexProtocolCodec.parseTlsServerHelloVersion(tiny))
+        assertEquals("", ApexProtocolCodec.extractOcspUriFromAiaDer(empty))
+    }
+
+    @Test
+    fun legacyTlsWireProbeAndAiaOcspOidParserAndDnsTlsaDecoder() {
+        // Legacy TLS 1.0 ClientHello record structure
+        val ch10 = ApexProtocolCodec.buildLegacyTlsClientHello("example.com", minorVersion = 1)
+        assertEquals(0x16, ch10[0].toInt() and 0xFF)
+        assertEquals(0x01, ch10[5].toInt() and 0xFF) // ClientHello
+        assertEquals(0x03, ch10[9].toInt() and 0xFF)
+        assertEquals(0x01, ch10[10].toInt() and 0xFF) // TLS 1.0
+
+        val serverHello10 = byteArrayOf(0x16, 0x03, 0x01, 0x00, 0x30, 0x02, 0x00, 0x00, 0x2C, 0x03, 0x01)
+        assertEquals("TLSv1", ApexProtocolCodec.parseTlsServerHelloVersion(serverHello10))
+        val alertReject = byteArrayOf(0x15, 0x03, 0x01, 0x00, 0x02, 0x02, 0x46)
+        assertNull(ApexProtocolCodec.parseTlsServerHelloVersion(alertReject))
+
+        // AIA DER containing caIssuers (48.2) BEFORE id-ad-ocsp (48.1): must return ONLY OCSP URI!
+        val caUrl = "http://r10.i.lencr.org/".toByteArray(StandardCharsets.US_ASCII)
+        val ocspUrl = "http://r10.o.lencr.org".toByteArray(StandardCharsets.US_ASCII)
+        val aiaDer = ByteArrayOutputStream().apply {
+            // caIssuers OID 1.3.6.1.5.5.7.48.2 + [6] URI
+            write(byteArrayOf(0x06, 0x08, 0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x02))
+            write(0x86); write(caUrl.size); write(caUrl)
+            // id-ad-ocsp OID 1.3.6.1.5.5.7.48.1 + [6] URI
+            write(byteArrayOf(0x06, 0x08, 0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x01))
+            write(0x86); write(ocspUrl.size); write(ocspUrl)
+        }.toByteArray()
+        assertEquals("http://r10.o.lencr.org", ApexProtocolCodec.extractOcspUriFromAiaDer(aiaDer))
+
+        // AIA DER with ONLY caIssuers and NO OCSP must return empty string (not caIssuers!)
+        val caOnlyDer = ByteArrayOutputStream().apply {
+            write(byteArrayOf(0x06, 0x08, 0x2B, 0x06, 0x01, 0x05, 0x05, 0x07, 0x30, 0x02))
+            write(0x86); write(caUrl.size); write(caUrl)
+        }.toByteArray()
+        assertEquals("", ApexProtocolCodec.extractOcspUriFromAiaDer(caOnlyDer))
+
+        // WireProtocolCodec RFC 6698 TLSA (QTYPE 52) DNS RDATA decoder test
+        val dnsResp = ByteArrayOutputStream().apply {
+            // Header: txId=0x1122, flags=0x8180 (response), QD=0, AN=1, NS=0, AR=0
+            write(byteArrayOf(0x11, 0x22, 0x81.toByte(), 0x80.toByte(), 0, 0, 0, 1, 0, 0, 0, 0))
+            // Name: _443._tcp.ietf.org
+            write(4); write("_443".toByteArray())
+            write(4); write("_tcp".toByteArray())
+            write(4); write("ietf".toByteArray())
+            write(3); write("org".toByteArray())
+            write(0)
+            // TYPE=52 (TLSA), CLASS=1, TTL=3600, RDLEN=7
+            write(byteArrayOf(0x00, 0x34, 0x00, 0x01, 0x00, 0x00, 0x0E, 0x10, 0x00, 0x07))
+            // RDATA: usage=3 (DANE-EE), selector=1 (SPKI), matching=1 (SHA-256), 4 bytes hash
+            write(byteArrayOf(0x03, 0x01, 0x01, 0xDE.toByte(), 0xAD.toByte(), 0xBE.toByte(), 0xEF.toByte()))
+        }.toByteArray()
+        val parsedDns = WireProtocolCodec.parseDnsResponse(dnsResp, expectedTxId = 0x1122)
+        assertNotNull(parsedDns)
+        assertEquals(1, parsedDns!!.records.size)
+        assertEquals("TLSA", parsedDns.records[0].type)
+        assertTrue(parsedDns.records[0].value.contains("DANE-EE/SPKI/SHA-256"))
+        assertTrue(parsedDns.records[0].value.contains("deadbeef"))
     }
 }

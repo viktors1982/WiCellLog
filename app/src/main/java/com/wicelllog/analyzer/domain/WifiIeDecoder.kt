@@ -145,18 +145,21 @@ object WifiIeDecoder {
 
     /**
      * Parses IEEE 802.11be EHT Capabilities IE (ID 255, Ext ID 108).
-     * Payload: bytes[0..1] EHT MAC Caps, bytes[2..10] EHT PHY Caps:
-     * - bytes[2] bit 1 (0x02): 320 MHz in 6 GHz support
-     * - bytes[8] bit 0 (0x01) OR presence of MCS 12-13 (4096-QAM) in EHT-MCS map bytes[11..].
+     * Payload: bytes[0..1] EHT MAC Caps, bytes[2..10] EHT PHY Caps (`phy_cap_info[0..8]`):
+     * - `phy_cap_info[0]` (`payload[2]`) bit 1 (`0x02`): `IEEE80211_EHT_PHY_CAP0_320MHZ_IN_6GHZ`
+     * - `phy_cap_info[8]` (`payload[10]`) bit 1 (`0x02`): `IEEE80211_EHT_PHY_CAP8_RX_4096QAM_WIDER_BW_DL_OFDMA`
+     * - Supported EHT-MCS And NSS Set starting at `payload[11]`:
+     *   3-byte maps per BW (<=80 MHz at [11..13], 160 MHz at [14..16], 320 MHz at [17..19]);
+     *   the 3rd octet of each map (`payload[13]`, `payload[16]`, `payload[19]`) holds Rx/Tx Max NSS for MCS 12–13 (4096-QAM).
      */
     fun parseEhtCapabilities(payload: ByteArray): Pair<Boolean, Boolean> {
         if (payload.size < 5) return false to false
         val supports320 = (payload[2].toInt() and 0x02) != 0
-        val supports4096InRu = payload.size >= 9 && (payload[8].toInt() and 0x01) != 0
-        // Supported EHT-MCS And NSS Set (following 2-byte MAC + 9-byte PHY = offset 11):
-        // Each 3-byte subfield has Rx/Tx Max NSS for MCS 12-13 (4096-QAM) in the 3rd byte (low/high nibbles > 0)
-        val supports4096Mcs = payload.size >= 14 && ((payload[13].toInt() and 0xFF) != 0)
-        return supports320 to (supports4096InRu || supports4096Mcs)
+        val supports4096Ofdma = payload.size >= 11 && (payload[10].toInt() and 0x02) != 0
+        val supports4096Mcs80 = payload.size >= 14 && ((payload[13].toInt() and 0xFF) != 0)
+        val supports4096Mcs160 = payload.size >= 17 && ((payload[16].toInt() and 0xFF) != 0)
+        val supports4096Mcs320 = payload.size >= 20 && ((payload[19].toInt() and 0xFF) != 0)
+        return supports320 to (supports4096Ofdma || supports4096Mcs80 || supports4096Mcs160 || supports4096Mcs320)
     }
 
     fun is5GhzDfsChannel(

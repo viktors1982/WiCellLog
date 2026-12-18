@@ -105,6 +105,7 @@ class CellTowerLookupServiceTest {
         override suspend fun getAllSecurityAudits(): List<SecurityAuditHistoryEntity> = emptyList()
         override suspend fun deleteSecurityAudit(id: Long) = Unit
         override suspend fun clearSecurityAudits() = Unit
+        override suspend fun deleteSecurityAuditsOlderThan(cutoffMs: Long): Int = 0
         override suspend fun upsertGatewayBaseline(baseline: GatewayBaselineEntity) = Unit
         override suspend fun findGatewayBaseline(ssidKey: String): GatewayBaselineEntity? = null
         override fun observeGatewayBaselines(): Flow<List<GatewayBaselineEntity>> = flowOf(emptyList())

@@ -277,6 +277,38 @@ object WireProtocolCodec {
             }
             "CAA" to v
         }
+        52 -> {
+            // RFC 6698 TLSA (DANE): Usage(1) + Selector(1) + MatchingType(1) + CertificateAssociationData(N)
+            val v = if (rdLen >= 4) {
+                val usage = packet[offset].toInt() and 0xFF
+                val selector = packet[offset + 1].toInt() and 0xFF
+                val matching = packet[offset + 2].toInt() and 0xFF
+                val dataLen = (rdLen - 3).coerceAtMost(16)
+                val hex = buildString(dataLen * 2) {
+                    for (k in 0 until dataLen) {
+                        append("%02x".format(Locale.US, packet[offset + 3 + k].toInt() and 0xFF))
+                    }
+                }
+                val usageLabel = when (usage) {
+                    0 -> "PKIX-TA"
+                    1 -> "PKIX-EE"
+                    2 -> "DANE-TA"
+                    3 -> "DANE-EE"
+                    else -> "U$usage"
+                }
+                val selLabel = if (selector == 1) "SPKI" else "Cert"
+                val matchLabel = when (matching) {
+                    0 -> "Full"
+                    1 -> "SHA-256"
+                    2 -> "SHA-512"
+                    else -> "M$matching"
+                }
+                "$usage $selector $matching ($usageLabel/$selLabel/$matchLabel) ${hex}${if (rdLen - 3 > 16) "…" else ""}"
+            } else {
+                ""
+            }
+            "TLSA" to v
+        }
         else -> "TYPE$type" to "${rdLen} bytes"
     }
 
