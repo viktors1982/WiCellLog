@@ -56,6 +56,7 @@ import com.wicelllog.analyzer.ui.components.HttpTimingWaterfallChart
 import com.wicelllog.analyzer.ui.components.MetricPill
 import com.wicelllog.analyzer.ui.components.SectionCard
 import com.wicelllog.analyzer.ui.localizedDnsHijackStatus
+import com.wicelllog.analyzer.ui.localizedStunNatLabel
 import com.wicelllog.analyzer.ui.theme.SignalCritical
 import com.wicelllog.analyzer.ui.theme.SignalExcellent
 import com.wicelllog.analyzer.ui.theme.SignalFair
@@ -248,12 +249,26 @@ fun DnsProToolsTab(viewModel: MainViewModel) {
                     )
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "Sys: ${rep.systemAnswer ?: "—"} • UDP: ${rep.udp1111Answer ?: "—"} • DoH: ${rep.doh1111Answer ?: "—"}",
+                        text = stringResource(
+                            R.string.tools_dns_audit_answers_fmt,
+                            rep.systemAnswer ?: "—",
+                            rep.udp1111Answer ?: "—",
+                            rep.doh1111Answer ?: "—"
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    val okText = stringResource(R.string.tools_nat_yes)
+                    val noText = stringResource(R.string.tools_nat_no)
+                    val resolverPart = rep.resolverIdentity?.let {
+                        " • ${stringResource(R.string.tools_dns_audit_resolver_fmt, it)}"
+                    }.orEmpty()
                     Text(
-                        text = "DNSSEC AD: ${if (rep.dnssecAdValidated) "OK" else "No"} • Bad Sig Blocked: ${if (rep.dnssecInvalidBlocked) "OK" else "No"}${rep.resolverIdentity?.let { " • Resolver: $it" }.orEmpty()}",
+                        text = stringResource(
+                            R.string.tools_dns_audit_flags_fmt,
+                            if (rep.dnssecAdValidated) okText else noText,
+                            if (rep.dnssecInvalidBlocked) okText else noText
+                        ) + resolverPart,
                         style = MaterialTheme.typography.labelSmall,
                         color = WifiCyan
                     )
@@ -367,7 +382,7 @@ fun GamingAndWebToolsTab(viewModel: MainViewModel) {
                             StunNatType.RESTRICTED_CONE -> WifiCyan
                             StunNatType.SYMMETRIC_NAT, StunNatType.UDP_BLOCKED -> SignalCritical
                         }
-                        Text(rep.gamingNatLabel, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = natColor)
+                        Text(localizedStunNatLabel(rep.natType), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = natColor)
                         Text(
                             text = stringResource(R.string.tools_stun_local_port, rep.localUdpPort) +
                                 (rep.primaryMapping?.let { " → ${it.mappedIp}:${it.mappedPort}" }.orEmpty()),
@@ -376,7 +391,13 @@ fun GamingAndWebToolsTab(viewModel: MainViewModel) {
                         )
                         rep.secondaryMapping?.let { m2 ->
                             Text(
-                                text = "Server 2 (${m2.server}): ${m2.mappedIp}:${m2.mappedPort} (${m2.rttMs} ms)",
+                                text = stringResource(
+                                    R.string.tools_stun_server2_fmt,
+                                    m2.server,
+                                    m2.mappedIp,
+                                    m2.mappedPort,
+                                    m2.rttMs
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = WifiCyan
                             )
@@ -420,7 +441,7 @@ fun GamingAndWebToolsTab(viewModel: MainViewModel) {
                 burst?.let { res ->
                     Spacer(Modifier.height(8.dp))
                     if (isBurstRunning) {
-                        LinearProgressIndicator(progress = { res.sent / 50f }, modifier = Modifier.fillMaxWidth())
+                        LinearProgressIndicator(progress = { (res.sent / 50f).coerceIn(0f, 1f) }, modifier = Modifier.fillMaxWidth())
                         Spacer(Modifier.height(6.dp))
                     }
                     BurstLatencyChart(samplesMs = res.samplesMs, p95Ms = res.p95Ms)
@@ -447,7 +468,13 @@ fun GamingAndWebToolsTab(viewModel: MainViewModel) {
                     }
                     Spacer(Modifier.height(4.dp))
                     Text(
-                        text = "P50 ${res.p50Ms?.let { "%.1f".format(Locale.US, it) } ?: "—"} ms • P95 ${res.p95Ms?.let { "%.1f".format(Locale.US, it) } ?: "—"} ms • P99 ${res.p99Ms?.let { "%.1f".format(Locale.US, it) } ?: "—"} ms • Loss ${"%.1f".format(Locale.US, res.lossPercent)}%",
+                        text = stringResource(
+                            R.string.tools_burst_summary_fmt,
+                            res.p50Ms?.let { "%.1f".format(Locale.US, it) } ?: "—",
+                            res.p95Ms?.let { "%.1f".format(Locale.US, it) } ?: "—",
+                            res.p99Ms?.let { "%.1f".format(Locale.US, it) } ?: "—",
+                            "%.1f".format(Locale.US, res.lossPercent)
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -484,10 +511,19 @@ fun GamingAndWebToolsTab(viewModel: MainViewModel) {
                     } else {
                         HttpTimingWaterfallChart(result = wf)
                         Spacer(Modifier.height(6.dp))
+                        val cachePart = if (wf.cacheHeader.isNotBlank()) {
+                            " • ${stringResource(R.string.tools_waterfall_cache_fmt, wf.cacheHeader)}"
+                        } else {
+                            ""
+                        }
                         Text(
-                            text = "HTTP ${wf.statusCode ?: "—"} • ${wf.tlsProtocol} • Total ${"%.1f".format(Locale.US, wf.totalMs)} ms • ${wf.bytesReceived / 1024} KB" +
-                                (if (wf.supportsHttp3AltSvc) " • HTTP/3 QUIC ✓" else "") +
-                                (if (wf.cacheHeader.isNotBlank()) " • Cache: ${wf.cacheHeader}" else ""),
+                            text = stringResource(
+                                R.string.tools_waterfall_summary_fmt,
+                                wf.statusCode?.toString() ?: "—",
+                                wf.tlsProtocol,
+                                "%.1f".format(Locale.US, wf.totalMs),
+                                wf.bytesReceived / 1024
+                            ) + (if (wf.supportsHttp3AltSvc) " • HTTP/3 QUIC ✓" else "") + cachePart,
                             style = MaterialTheme.typography.labelSmall,
                             color = WifiCyan
                         )
@@ -594,7 +630,8 @@ fun GamingAndWebToolsTab(viewModel: MainViewModel) {
                         }
                         Spacer(Modifier.height(4.dp))
                         Text(
-                            text = "Prefix: ${info.prefix.ifBlank { "—" }}${if (info.holder.isNotBlank()) " • ${info.holder}" else ""}",
+                            text = stringResource(R.string.tools_bgp_prefix_fmt, info.prefix.ifBlank { "—" }) +
+                                if (info.holder.isNotBlank()) " • ${info.holder}" else "",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -642,9 +679,21 @@ fun Ipv6AndBdpCalculatorCard(viewModel: MainViewModel) {
         }
         ipv6?.let { v6 ->
             Spacer(Modifier.height(6.dp))
-            Text("Prefix: ${v6.networkPrefix} • /64s: ${v6.slash64SubnetsDisplay}", style = MaterialTheme.typography.bodySmall, color = SignalExcellent)
-            Text("Scope: ${v6.addressScope}", style = MaterialTheme.typography.labelSmall, color = WifiCyan)
-            Text("Range: ${v6.firstAddress} – ${v6.lastAddress}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(
+                text = stringResource(R.string.tools_ipv6_prefix_fmt, v6.networkPrefix, v6.slash64SubnetsDisplay),
+                style = MaterialTheme.typography.bodySmall,
+                color = SignalExcellent
+            )
+            Text(
+                text = stringResource(R.string.tools_ipv6_scope_fmt, v6.addressScope),
+                style = MaterialTheme.typography.labelSmall,
+                color = WifiCyan
+            )
+            Text(
+                text = stringResource(R.string.tools_ipv6_range_fmt, v6.firstAddress, v6.lastAddress),
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
 
         Spacer(Modifier.height(10.dp))

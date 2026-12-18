@@ -763,4 +763,45 @@
     <string name="logs_webhook_url_hint">Webhook URL (http://192.168.1.50:8123/api/webhook/…)</string>
     <string name="logs_webhook_send">Push Snapshot</string>
     <string name="logs_webhook_ok">Snapshot delivered (HTTP %1$d)</string>
+    <string name="logs_webhook_failed">Webhook delivery failed</string>
+
+    <!-- v3.0 Localization Polish -->
+    <string name="priority_critical">CRITICAL</string>
+    <string name="priority_high">HIGH</string>
+    <string name="priority_medium">MEDIUM</string>
+    <string name="priority_tip">TIP</string>
+    <string name="wifi_wall_glass">Glass</string>
+    <string name="wifi_wall_reinf_concrete">Reinf. Concrete</string>
+    <string name="wifi_wall_metal_door">Metal Door</string>
+    <string name="wifi_rtt_rssi_fallback">Connected AP est. distance (RSSI): ~%1$s m</string>
+    <string name="cell_cong_status_label">Status</string>
+    <string name="cell_ntn_reason_none">No active cellular link</string>
+    <string name="cell_ntn_reason_android">Android NTN ServiceState Active</string>
+    <string name="cell_ntn_reason_band">3GPP Rel-17 NTN Band (%1$s)</string>
+    <string name="cell_ntn_reason_operator">Satellite Operator (%1$s)</string>
+    <string name="cell_ntn_reason_terrestrial">Terrestrial (%1$s)</string>
+    <string name="cell_dualsim_carrier_fallback">Carrier</string>
+    <string name="cell_dualsim_no_signal">No Signal</string>
+    <string name="cell_dualsim_metrics_fmt">RSRP %1$s dBm • SINR %2$s dB • Est. %3$s Mbps • Load %4$d%%</string>
+    <string name="tools_stun_nat_open">NAT Type 1 (Open Public)</string>
+    <string name="tools_stun_nat_full_cone">NAT Type 2 (Full Cone / Moderate)</string>
+    <string name="tools_stun_nat_restricted">NAT Type 2 (Cone / Moderate)</string>
+    <string name="tools_stun_nat_symmetric">NAT Type 3 (Strict / Symmetric)</string>
+    <string name="tools_stun_nat_blocked">NAT Type 3 (UDP Blocked)</string>
+    <string name="tools_stun_server2_fmt">Server 2 (%1$s): %2$s:%3$d (%4$d ms)</string>
+    <string name="tools_dns_audit_answers_fmt">Sys: %1$s • UDP: %2$s • DoH: %3$s</string>
+    <string name="tools_dns_audit_flags_fmt">DNSSEC AD: %1$s • Bad Sig Blocked: %2$s</string>
+    <string name="tools_dns_audit_resolver_fmt">Resolver: %1$s</string>
+    <string name="tools_burst_summary_fmt">P50 %1$s ms • P95 %2$s ms • P99 %3$s ms • Loss %4$s%%</string>
+    <string name="tools_waterfall_transfer">Transfer</string>
+    <string name="tools_waterfall_summary_fmt">HTTP %1$s • %2$s • Total %3$s ms • %4$d KB</string>
+    <string name="tools_waterfall_cache_fmt">Cache: %1$s</string>
+    <string name="tools_bgp_prefix_fmt">Prefix: %1$s</string>
+    <string name="tools_ipv6_prefix_fmt">Prefix: %1$s • /64s: %2$s</string>
+    <string name="tools_ipv6_scope_fmt">Scope: %1$s</string>
+    <string name="tools_ipv6_range_fmt">Range: %1$s – %2$s</string>
+    <string name="logs_snapshot_row_fmt">Wi-Fi %1$s dBm • Cell %2$s dBm • Score %3$d</string>
+    <string name="logs_snapshot_delta_cell">Δ Cell</string>
+    <string name="logs_snapshot_delta_ul">Δ UL</string>
+    <string name="logs_snapshot_delta_score">Δ Score</string>
 </resources>

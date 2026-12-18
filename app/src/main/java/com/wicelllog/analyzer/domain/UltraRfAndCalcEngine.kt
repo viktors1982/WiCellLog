@@ -23,6 +23,7 @@ import com.wicelllog.analyzer.data.model.FullStackActionCode
 import com.wicelllog.analyzer.data.model.FullStackAuditReport
 import com.wicelllog.analyzer.data.model.Ipv6CidrInfo
 import com.wicelllog.analyzer.data.model.NeighborCellSnapshot
+import com.wicelllog.analyzer.data.model.NtnReasonCode
 import com.wicelllog.analyzer.data.model.NtnStatusReport
 import com.wicelllog.analyzer.data.model.OutdoorClutterType
 import com.wicelllog.analyzer.data.model.RecommendationPriority
@@ -169,12 +170,24 @@ object UltraRfAndCalcEngine {
     // ======================== IPv6 CIDR, EUI-64 & TCP BDP (#59) ========================
 
     /**
-     * Parses a standard or compressed IPv6 address (with optional `%zone` stripped) into 16 raw bytes
-     * without touching DNS or network APIs.
+     * Parses a standard, compressed, or IPv4-embedded IPv6 address (with optional `[...]` and `%zone`
+     * stripped) into 16 raw bytes without touching DNS or network APIs.
      */
     fun parseIpv6Bytes(raw: String): ByteArray? {
-        val clean = raw.trim().removePrefix("[").removeSuffix("]").substringBefore("%")
+        var clean = raw.trim().removePrefix("[").removeSuffix("]").substringBefore("%")
         if (clean.isEmpty() || !clean.contains(":")) return null
+
+        // Handle RFC 4291 IPv4-embedded IPv6 suffix (e.g. ::ffff:192.0.2.128 or 64:ff9b::1.1.1.1)
+        if (clean.contains(".")) {
+            val lastColon = clean.lastIndexOf(':')
+            if (lastColon < 0) return null
+            val ipv4Part = clean.substring(lastColon + 1)
+            val ipv4Long = SubnetCidrCalculator.parseIpv4ToLong(ipv4Part) ?: return null
+            val hi16 = ((ipv4Long ushr 16) and 0xFFFFL).toString(16)
+            val lo16 = (ipv4Long and 0xFFFFL).toString(16)
+            clean = clean.substring(0, lastColon + 1) + "$hi16:$lo16"
+        }
+
         val doubleColonCount = clean.split("::").size - 1
         if (doubleColonCount > 1) return null
 
@@ -196,6 +209,7 @@ object UltraRfAndCalcEngine {
         for (i in 0 until 8) {
             val token = parts[i]
             if (token.isEmpty() || token.length > 4) return null
+            if (!token.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }) return null
             val v = token.toIntOrNull(16) ?: return null
             if (v !in 0..0xFFFF) return null
             out[i * 2] = ((v ushr 8) and 0xFF).toByte()
@@ -260,9 +274,16 @@ object UltraRfAndCalcEngine {
         val b1 = bytes[1].toInt() and 0xFF
         val isAllZero = bytes.all { it.toInt() == 0 }
         val isLoopback = bytes.take(15).all { it.toInt() == 0 } && (bytes[15].toInt() and 0xFF) == 1
+        val isIpv4Mapped = (0..9).all { bytes[it].toInt() == 0 } &&
+            (bytes[10].toInt() and 0xFF) == 0xFF && (bytes[11].toInt() and 0xFF) == 0xFF
+        val isNat64WellKnown = b0 == 0x00 && b1 == 0x64 &&
+            (bytes[2].toInt() and 0xFF) == 0xFF && (bytes[3].toInt() and 0xFF) == 0x9B &&
+            (4..11).all { bytes[it].toInt() == 0 }
         return when {
             isAllZero -> "Unspecified (::)"
             isLoopback -> "Loopback (::1)"
+            isIpv4Mapped -> "IPv4-Mapped (::ffff:0:0/96)"
+            isNat64WellKnown -> "NAT64 Well-Known (64:ff9b::/96)"
             b0 == 0xFF -> "Multicast (ff00::/8)"
             b0 == 0xFE && (b1 and 0xC0) == 0x80 -> "Link-Local (fe80::/10)"
             (b0 and 0xFE) == 0xFC -> "Unique Local / ULA (fc00::/7)"
@@ -455,9 +476,12 @@ object UltraRfAndCalcEngine {
 
         // Detect A -> B -> A cell ping-pong oscillations within 3-minute sliding windows
         var pingPongs = 0
-        val cellIdRegex = Regex("""(\d{3,})""")
+        val explicitCiRegex = Regex("""\bCI\s*[:#]?\s*(\d+)""", RegexOption.IGNORE_CASE)
+        val fallbackDigitsRegex = Regex("""(\d+)""")
         val handoffCis = handoffs.map { ev ->
-            val ci = cellIdRegex.find(ev.title)?.groupValues?.get(1) ?: ev.title
+            val ci = explicitCiRegex.find(ev.title)?.groupValues?.get(1)
+                ?: fallbackDigitsRegex.find(ev.title)?.groupValues?.get(1)
+                ?: ev.title
             ev.timestampMs to ci
         }
         for (i in 2 until handoffCis.size) {
@@ -563,20 +587,21 @@ object UltraRfAndCalcEngine {
      */
     fun evaluateNtnStatus(cell: CellTowerSnapshot?): NtnStatusReport {
         if (cell == null) {
-            return NtnStatusReport(false, "No active cellular link", false)
+            return NtnStatusReport(false, "No active cellular link", false, NtnReasonCode.NO_CELL_LINK)
         }
         if (cell.isNonTerrestrialNetwork) {
-            return NtnStatusReport(true, "Android NTN ServiceState Active", true)
+            return NtnStatusReport(true, "Android NTN ServiceState Active", true, NtnReasonCode.ANDROID_NTN_SERVICE_STATE)
         }
         val opUpper = cell.operatorName.uppercase(Locale.US)
         val bandUpper = cell.bandInfo.bandName.uppercase(Locale.US)
         if (bandUpper == "N255" || bandUpper == "N256") {
-            return NtnStatusReport(true, "3GPP Rel-17 NTN Band ($bandUpper)", false)
+            return NtnStatusReport(true, "3GPP Rel-17 NTN Band ($bandUpper)", false, NtnReasonCode.NTN_BAND_SIGNATURE, bandUpper)
         }
         if (opUpper.contains("STARLINK") || opUpper.contains("SPACEMOBILE") || opUpper.contains("SATELLITE") || opUpper.contains("NTN")) {
-            return NtnStatusReport(true, "Satellite Operator (${cell.operatorName})", false)
+            return NtnStatusReport(true, "Satellite Operator (${cell.operatorName})", false, NtnReasonCode.SATELLITE_OPERATOR, cell.operatorName)
         }
-        return NtnStatusReport(false, "Terrestrial (${cell.generation.shortLabel} ${cell.bandInfo.bandName})", false)
+        val detail = "${cell.generation.shortLabel} ${cell.bandInfo.bandName}".trim()
+        return NtnStatusReport(false, "Terrestrial ($detail)", false, NtnReasonCode.TERRESTRIAL, detail)
     }
 
     // ======================== Dual-SIM Carrier Comparison (#63) ========================
@@ -634,27 +659,39 @@ object UltraRfAndCalcEngine {
 
     // ======================== RIPEstat BGP / ASN & RPKI Parser (#58) ========================
 
+    @Suppress("UNCHECKED_CAST")
     fun parseRipestatBgpAndRpki(
         queryIp: String,
         networkInfoJson: String,
         rpkiJson: String? = null
     ): BgpAsnInfo {
-        val prefix = Regex(""""prefix"\s*:\s*"([^"]+)"""").find(networkInfoJson)?.groupValues?.get(1).orEmpty()
-        val asnMatch = Regex(""""asns"\s*:\s*\[\s*"?(\d+)"?""").find(networkInfoJson)?.groupValues?.get(1)
-        val asn = if (!asnMatch.isNullOrBlank()) "AS$asnMatch" else ""
-        val holder = Regex(""""holder"\s*:\s*"([^"]+)"""").find(networkInfoJson)?.groupValues?.get(1).orEmpty()
+        val netRoot = ProDiagnosticsParser.parseJsonObject(networkInfoJson)
+            ?: return BgpAsnInfo(queryIp = queryIp, error = "Invalid RIPEstat JSON response")
+        val netData = (netRoot["data"] as? Map<String, Any?>) ?: emptyMap()
 
-        // RIPEstat wraps responses in {"status":"ok","data":{"status":"valid|invalid|unknown",...}} —
-        // inspect inside "data" and match actual RPKI validation statuses so outer "status":"ok" never shadows it.
-        val rpkiPayload = rpkiJson.orEmpty().substringAfter("\"data\"", rpkiJson.orEmpty())
-        val rpkiStatuses = Regex(""""status"\s*:\s*"([^"]+)"""")
-            .findAll(rpkiPayload)
-            .map { it.groupValues[1].trim().lowercase(Locale.US) }
-            .toList()
-        val rpki = when {
-            rpkiStatuses.any { it == "valid" } -> RpkiStatus.VALID
-            rpkiStatuses.any { it == "invalid" || it == "invalid_asn" || it == "invalid_length" } -> RpkiStatus.INVALID
-            else -> RpkiStatus.UNKNOWN
+        val prefix = (netData["prefix"] as? String).orEmpty().trim()
+        val asnList = (netData["asns"] as? List<*>)
+            ?.mapNotNull { item ->
+                when (item) {
+                    is Number -> item.toLong().toString()
+                    is String -> item.trim().removePrefix("AS").removePrefix("as").takeIf { it.isNotEmpty() && it.all(Char::isDigit) }
+                    else -> null
+                }
+            }
+            .orEmpty()
+        val asn = asnList.firstOrNull()?.let { "AS$it" }.orEmpty()
+        val holder = (netData["holder"] as? String).orEmpty().trim()
+
+        val rpki = if (!rpkiJson.isNullOrBlank()) {
+            val rpkiRoot = ProDiagnosticsParser.parseJsonObject(rpkiJson)
+            val rpkiData = rpkiRoot?.get("data") as? Map<String, Any?>
+            when ((rpkiData?.get("status") as? String)?.trim()?.lowercase(Locale.US)) {
+                "valid" -> RpkiStatus.VALID
+                "invalid", "invalid_asn", "invalid_length" -> RpkiStatus.INVALID
+                else -> RpkiStatus.UNKNOWN
+            }
+        } else {
+            RpkiStatus.UNKNOWN
         }
 
         if (prefix.isBlank() && asn.isBlank()) {
@@ -667,6 +704,14 @@ object UltraRfAndCalcEngine {
             holder = holder,
             rpkiStatus = rpki
         )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    fun parseRipestatAsHolder(asOverviewJson: String?): String {
+        if (asOverviewJson.isNullOrBlank()) return ""
+        val root = ProDiagnosticsParser.parseJsonObject(asOverviewJson) ?: return ""
+        val data = root["data"] as? Map<String, Any?> ?: return ""
+        return (data["holder"] as? String).orEmpty().trim()
     }
 
     // ======================== Full-Stack Auto Network Optimizer (#65) ========================
@@ -686,7 +731,6 @@ object UltraRfAndCalcEngine {
 
         // 1. Wi-Fi Optimization Score
         val wifiOpt = WifiOptimizerEngine.buildWifiOptimizationPlan(wifi, aps)
-        val sticky = WifiOptimizerEngine.analyzeStickyClientAndInterference(wifi, aps)
         val wifiScore = if (wifi.isConnected) {
             ((wifi.qualityScore * 0.45) + (wifiOpt.score * 0.55)).roundToInt().coerceIn(0, 100)
         } else {
@@ -698,11 +742,12 @@ object UltraRfAndCalcEngine {
                 when (rec.code) {
                     WifiAdvisorCode.WEAK_ENCRYPTION, WifiAdvisorCode.WPS_ENABLED ->
                         actions += AuditActionItem(FullStackActionCode.WIFI_DISABLE_WPS_OR_WEAK_SEC, rec.priority, rec.detailArg1)
+                    WifiAdvisorCode.BAND_24_WIDE_40MHZ ->
+                        actions += AuditActionItem(FullStackActionCode.WIFI_CHANGE_CHANNEL, rec.priority, "2.4G ${rec.detailArg1}")
                     WifiAdvisorCode.BAND_24_NON_STANDARD_CHANNEL,
-                    WifiAdvisorCode.BAND_24_WIDE_40MHZ,
                     WifiAdvisorCode.CHANNEL_CHANGE_RECOMMENDED,
                     WifiAdvisorCode.BAND_6_NON_PSC_CHANNEL ->
-                        actions += AuditActionItem(FullStackActionCode.WIFI_CHANGE_CHANNEL, rec.priority, "Ch ${rec.detailArg2.ifBlank { rec.detailArg1 }}")
+                        actions += AuditActionItem(FullStackActionCode.WIFI_CHANGE_CHANNEL, rec.priority, "#${rec.detailArg2.ifBlank { rec.detailArg1 }}")
                     WifiAdvisorCode.BAND_STEER_TO_5_OR_6GHZ ->
                         actions += AuditActionItem(FullStackActionCode.WIFI_SWITCH_TO_5_OR_6GHZ, rec.priority, rec.detailArg1)
                     WifiAdvisorCode.STICKY_CLIENT_ROAM ->
@@ -721,7 +766,7 @@ object UltraRfAndCalcEngine {
             when (bottleneck.status) {
                 BottleneckStatus.GATEWAY_UNREACHABLE, BottleneckStatus.WAN_DOWN -> {
                     latencyScore = 20
-                    actions += AuditActionItem(FullStackActionCode.LAN_HIGH_LOCAL_LAG, RecommendationPriority.CRITICAL, "Down")
+                    actions += AuditActionItem(FullStackActionCode.LAN_HIGH_LOCAL_LAG, RecommendationPriority.CRITICAL, "OFFLINE")
                 }
                 BottleneckStatus.HIGH_LOCAL_WIFI_LATENCY -> {
                     latencyScore -= 30
@@ -739,12 +784,12 @@ object UltraRfAndCalcEngine {
         if (validBloat != null) {
             if (validBloat.grade in setOf(BufferbloatGrade.C, BufferbloatGrade.D, BufferbloatGrade.F)) {
                 latencyScore -= if (validBloat.grade == BufferbloatGrade.F) 35 else 22
-                actions += AuditActionItem(FullStackActionCode.WAN_BUFFERBLOAT_SQM, RecommendationPriority.HIGH, "Grade ${validBloat.grade.label}")
+                actions += AuditActionItem(FullStackActionCode.WAN_BUFFERBLOAT_SQM, RecommendationPriority.HIGH, validBloat.grade.label)
             }
         }
         if (stunNat != null && (stunNat.natType == StunNatType.SYMMETRIC_NAT || stunNat.natType == StunNatType.UDP_BLOCKED)) {
             latencyScore -= 12
-            actions += AuditActionItem(FullStackActionCode.NAT_STRICT_OR_CGNAT_WARN, RecommendationPriority.MEDIUM, stunNat.gamingNatLabel)
+            actions += AuditActionItem(FullStackActionCode.NAT_STRICT_OR_CGNAT_WARN, RecommendationPriority.MEDIUM, "NAT 3")
         }
         latencyScore = latencyScore.coerceIn(0, 100)
 
@@ -752,7 +797,7 @@ object UltraRfAndCalcEngine {
         val dnsScore = dnsAudit?.score ?: 75
         if (dnsAudit != null) {
             if (dnsAudit.status == DnsHijackStatus.NXDOMAIN_HIJACKED || dnsAudit.status == DnsHijackStatus.PORT53_INTERCEPTED) {
-                actions += AuditActionItem(FullStackActionCode.DNS_HIJACK_OR_DNSSEC_WARN, RecommendationPriority.CRITICAL, dnsAudit.status.name)
+                actions += AuditActionItem(FullStackActionCode.DNS_HIJACK_OR_DNSSEC_WARN, RecommendationPriority.CRITICAL, "UDP:53")
             } else if (!dnsAudit.dnssecAdValidated) {
                 actions += AuditActionItem(FullStackActionCode.DNS_ENABLE_ENCRYPTED_PRIVATE_DNS, RecommendationPriority.MEDIUM, "DoT / DoH")
             }
@@ -767,15 +812,16 @@ object UltraRfAndCalcEngine {
         }
         if (cell != null) {
             if (cellCong.category == CellCongestionCategory.CONGESTED_TOWER) {
-                actions += AuditActionItem(FullStackActionCode.CELL_TOWER_CONGESTION, RecommendationPriority.MEDIUM, "${cellCong.loadPercent}% Load")
+                actions += AuditActionItem(FullStackActionCode.CELL_TOWER_CONGESTION, RecommendationPriority.MEDIUM, "${cellCong.loadPercent}%")
             } else if (cellCong.category == CellCongestionCategory.COVERAGE_LIMITED) {
                 actions += AuditActionItem(FullStackActionCode.CELL_WEAK_SIGNAL_ANTENNA, RecommendationPriority.MEDIUM, "${cell.primarySignalDbm} dBm")
             }
         }
 
+        // Sort by priority FIRST so distinctBy always preserves the highest-severity item per action code
         val dedupedActions = actions
-            .distinctBy { it.code }
             .sortedBy { it.priority.ordinal }
+            .distinctBy { it.code }
             .ifEmpty {
                 listOf(AuditActionItem(FullStackActionCode.ALL_SYSTEMS_OPTIMAL, RecommendationPriority.TIP, "OK"))
             }

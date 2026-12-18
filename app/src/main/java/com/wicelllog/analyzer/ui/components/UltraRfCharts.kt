@@ -20,7 +20,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.wicelllog.analyzer.R
 import com.wicelllog.analyzer.data.model.HttpWaterfallResult
 import com.wicelllog.analyzer.ui.theme.CellularViolet
 import com.wicelllog.analyzer.ui.theme.SignalCritical
@@ -41,12 +43,13 @@ fun HttpTimingWaterfallChart(
     modifier: Modifier = Modifier
 ) {
     val total = result.totalMs.coerceAtLeast(1.0)
+    val transferLabel = stringResource(R.string.tools_waterfall_transfer)
     val phases = listOf(
         Triple("DNS", result.dnsMs, WifiCyan),
         Triple("TCP", result.tcpMs, SignalExcellent),
         Triple("TLS", result.tlsMs, CellularViolet),
         Triple("TTFB", result.ttfbMs, SpectrumGold),
-        Triple("Transfer", result.transferMs, SignalFair)
+        Triple(transferLabel, result.transferMs, SignalFair)
     )
 
     Column(modifier = modifier.fillMaxWidth()) {
@@ -70,12 +73,12 @@ fun HttpTimingWaterfallChart(
             val w = size.width
             val h = size.height
             for ((_, ms, color) in phases) {
-                if (ms <= 0.0) continue
-                val segW = ((ms / total) * w).toFloat().coerceAtLeast(3f)
+                if (ms <= 0.0 || x >= w) continue
+                val segW = ((ms / total) * w).toFloat().coerceAtLeast(3f).coerceAtMost(w - x)
                 drawRoundRect(
                     color = color,
                     topLeft = Offset(x, 0f),
-                    size = Size(segW.coerceAtMost((w - x).coerceAtLeast(0f)), h),
+                    size = Size(segW, h),
                     cornerRadius = CornerRadius(4f, 4f)
                 )
                 x += segW

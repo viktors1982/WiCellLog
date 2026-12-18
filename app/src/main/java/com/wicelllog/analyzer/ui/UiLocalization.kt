@@ -14,13 +14,17 @@ import com.wicelllog.analyzer.data.model.CellLookupSource
 import com.wicelllog.analyzer.data.model.DnsHijackStatus
 import com.wicelllog.analyzer.data.model.FullStackActionCode
 import com.wicelllog.analyzer.data.model.NatVerdict
+import com.wicelllog.analyzer.data.model.NtnReasonCode
+import com.wicelllog.analyzer.data.model.NtnStatusReport
 import com.wicelllog.analyzer.data.model.OptimizationRecommendation
+import com.wicelllog.analyzer.data.model.RecommendationPriority
 import com.wicelllog.analyzer.data.model.RogueApFinding
 import com.wicelllog.analyzer.data.model.RogueApFindingType
 import com.wicelllog.analyzer.data.model.RouterFindingCode
 import com.wicelllog.analyzer.data.model.SpeedTestPhase
 import com.wicelllog.analyzer.data.model.StickyClientReport
 import com.wicelllog.analyzer.data.model.StickyClientStatus
+import com.wicelllog.analyzer.data.model.StunNatType
 import com.wicelllog.analyzer.data.model.WifiAdvisorCode
 import com.wicelllog.analyzer.data.model.WifiSecurityLevel
 import java.util.Locale
@@ -255,4 +259,30 @@ fun localizedFullStackAction(code: FullStackActionCode): String = when (code) {
     FullStackActionCode.CELL_TOWER_CONGESTION -> stringResource(R.string.opt_action_cell_congestion)
     FullStackActionCode.CELL_WEAK_SIGNAL_ANTENNA -> stringResource(R.string.opt_action_cell_antenna)
     FullStackActionCode.ALL_SYSTEMS_OPTIMAL -> stringResource(R.string.opt_action_all_optimal)
+}
+
+@Composable
+fun localizedPriority(priority: RecommendationPriority): String = when (priority) {
+    RecommendationPriority.CRITICAL -> stringResource(R.string.priority_critical)
+    RecommendationPriority.HIGH -> stringResource(R.string.priority_high)
+    RecommendationPriority.MEDIUM -> stringResource(R.string.priority_medium)
+    RecommendationPriority.TIP -> stringResource(R.string.priority_tip)
+}
+
+@Composable
+fun localizedNtnReason(ntn: NtnStatusReport): String = when (ntn.reasonCode) {
+    NtnReasonCode.NO_CELL_LINK -> stringResource(R.string.cell_ntn_reason_none)
+    NtnReasonCode.ANDROID_NTN_SERVICE_STATE -> stringResource(R.string.cell_ntn_reason_android)
+    NtnReasonCode.NTN_BAND_SIGNATURE -> stringResource(R.string.cell_ntn_reason_band, ntn.detailArg)
+    NtnReasonCode.SATELLITE_OPERATOR -> stringResource(R.string.cell_ntn_reason_operator, ntn.detailArg)
+    NtnReasonCode.TERRESTRIAL -> stringResource(R.string.cell_ntn_reason_terrestrial, ntn.detailArg)
+}
+
+@Composable
+fun localizedStunNatLabel(natType: StunNatType): String = when (natType) {
+    StunNatType.OPEN_PUBLIC -> stringResource(R.string.tools_stun_nat_open)
+    StunNatType.FULL_CONE -> stringResource(R.string.tools_stun_nat_full_cone)
+    StunNatType.RESTRICTED_CONE -> stringResource(R.string.tools_stun_nat_restricted)
+    StunNatType.SYMMETRIC_NAT -> stringResource(R.string.tools_stun_nat_symmetric)
+    StunNatType.UDP_BLOCKED -> stringResource(R.string.tools_stun_nat_blocked)
 }

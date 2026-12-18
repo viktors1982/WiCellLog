@@ -84,6 +84,15 @@ class WifiAnalyzerEngine(private val context: Context) {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
             context.packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI_RTT)
 
+    fun hasWifiRttPermissions(): Boolean {
+        if (!hasLocationPermission()) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            return ContextCompat.checkSelfPermission(context, Manifest.permission.NEARBY_WIFI_DEVICES) ==
+                PackageManager.PERMISSION_GRANTED
+        }
+        return true
+    }
+
     /**
      * Feature #49: Runs Android 9+ IEEE 802.11mc Fine Time Measurement (Wi-Fi RTT) hardware ranging
      * against up to 8 visible 802.11mc responder APs for sub-meter Time-of-Flight distance measurement.
@@ -92,7 +101,7 @@ class WifiAnalyzerEngine(private val context: Context) {
     @Suppress("DEPRECATION")
     suspend fun measureWifiRttDistances(): List<WifiRttRangeResult> {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || !isWifiRttSupported()) return emptyList()
-        if (!hasLocationPermission()) return emptyList()
+        if (!hasWifiRttPermissions()) return emptyList()
         val wm = wifiManager ?: return emptyList()
         val rttMgr = context.applicationContext.getSystemService(Context.WIFI_RTT_RANGING_SERVICE) as? WifiRttManager
             ?: return emptyList()

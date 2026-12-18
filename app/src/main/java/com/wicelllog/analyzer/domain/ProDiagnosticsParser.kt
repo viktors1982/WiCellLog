@@ -278,6 +278,10 @@ object ProDiagnosticsParser {
         return clamped to RfFrequencyDecoder.gradeFromScore(clamped)
     }
 
+    @Suppress("UNCHECKED_CAST")
+    internal fun parseJsonObject(json: String): Map<String, Any?>? =
+        runCatching { MiniJsonParser(json).parseValue() as? Map<String, Any?> }.getOrNull()
+
     /**
      * Parses keyless RDAP JSON responses (`https://rdap.org/domain/...` or `/ip/...`) across
      * Verisign, ARIN, RIPE, APNIC, LACNIC, and ccTLD registries using a pure-Kotlin JSON AST parser
@@ -285,7 +289,7 @@ object ProDiagnosticsParser {
      */
     @Suppress("UNCHECKED_CAST")
     fun parseRdapJson(query: String, queryType: String, json: String): RdapLookupResult {
-        val root = runCatching { MiniJsonParser(json).parseValue() as? Map<String, Any?> }.getOrNull()
+        val root = parseJsonObject(json)
             ?: return RdapLookupResult(query = query, queryType = queryType, error = "Invalid RDAP JSON")
 
         val handle = (root["handle"] as? String).orEmpty().trim()

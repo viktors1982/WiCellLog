@@ -122,10 +122,16 @@ object WifiOptimizerEngine {
             )
         }
 
-        // Priority 2: Congested QBSS airtime (>70%) while a cleaner sibling exists
+        // Priority 2: Congested QBSS airtime (>70%) while a genuinely cleaner sibling exists
         if (qbssUtil != null && qbssUtil >= 70) {
             val cleanerSibling = siblings
-                .filter { it.rssiDbm >= -75 && (it.qbssChannelUtilizationPct ?: 0) <= qbssUtil - 20 }
+                .filter { sib ->
+                    val sibUtil = sib.qbssChannelUtilizationPct
+                    sib.rssiDbm >= -75 && (
+                        (sibUtil != null && sibUtil <= qbssUtil - 20) ||
+                            (sibUtil == null && (sib.band != connected.band || sib.channel != connected.channel) && sib.rssiDbm >= -70)
+                        )
+                }
                 .maxByOrNull { it.rssiDbm }
             if (cleanerSibling != null) {
                 return StickyClientReport(
@@ -195,15 +201,19 @@ object WifiOptimizerEngine {
             connected.bssid.isNotBlank() && it.bssid.equals(connected.bssid, ignoreCase = true)
         }
         val sticky = analyzeStickyClientAndInterference(connected, aps)
-        val scores = WifiSpectrumAnalyzer.scoreChannels(aps, connected.band)
+        // Exclude the connected AP itself so the user's own router never penalizes its own channel
+        val externalAps = aps.filterNot {
+            connected.bssid.isNotBlank() && it.bssid.equals(connected.bssid, ignoreCase = true)
+        }
+        val scores = WifiSpectrumAnalyzer.scoreChannels(externalAps, connected.band)
         val bestChannel = scores.maxByOrNull { it.score }
         val currentChannelScore = scores.firstOrNull { it.channel == connected.channel }?.score
 
         val recs = mutableListOf<OptimizationRecommendation>()
         var score = 100
 
-        // 1. Weak encryption
-        val sec = currentAp?.security ?: WifiSpectrumAnalyzer.parseSecurity(connected.securityLabel)
+        // 1. Weak encryption (match WifiSecurityLevel.label first; never treat blank securityLabel as OPEN)
+        val sec = currentAp?.security ?: resolveSecurityLabel(connected.securityLabel)
         if (sec in setOf(WifiSecurityLevel.OPEN, WifiSecurityLevel.WEP, WifiSecurityLevel.WPA_PSK)) {
             recs += OptimizationRecommendation(
                 code = WifiAdvisorCode.WEAK_ENCRYPTION,
@@ -280,8 +290,10 @@ object WifiOptimizerEngine {
             }
         }
 
-        // 6. Better channel recommendation (when >= 20 pts cleaner)
-        if (bestChannel != null && currentChannelScore != null &&
+        // 6. Better channel recommendation (when >= 20 pts cleaner, and not already flagged as 2.4 GHz non-1/6/11)
+        val alreadyFlaggedNonStd24 = recs.any { it.code == WifiAdvisorCode.BAND_24_NON_STANDARD_CHANNEL }
+        if (!alreadyFlaggedNonStd24 &&
+            bestChannel != null && currentChannelScore != null &&
             bestChannel.channel != connected.channel &&
             bestChannel.score - currentChannelScore >= 20
         ) {
@@ -373,6 +385,14 @@ object WifiOptimizerEngine {
             recommendedChannelScore = bestChannel?.score,
             recommendations = recs.sortedBy { it.priority.ordinal }
         )
+    }
+
+    private fun resolveSecurityLabel(label: String): WifiSecurityLevel {
+        val clean = label.trim()
+        if (clean.isEmpty()) return WifiSecurityLevel.UNKNOWN
+        WifiSecurityLevel.entries.firstOrNull { it.label.equals(clean, ignoreCase = true) }?.let { return it }
+        if (clean.startsWith("Open", ignoreCase = true)) return WifiSecurityLevel.OPEN
+        return WifiSpectrumAnalyzer.parseSecurity(clean)
     }
 
     /**

@@ -33,15 +33,19 @@ import java.io.DataOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.HttpURLConnection
+import java.net.Inet4Address
+import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
+import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.URLEncoder
 import java.util.Locale
 import java.util.concurrent.ThreadLocalRandom
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SNIHostName
+import javax.net.ssl.SSLPeerUnverifiedException
 import javax.net.ssl.SSLSocket
 import javax.net.ssl.SSLSocketFactory
 import kotlin.random.Random
@@ -218,6 +222,13 @@ class UltraNetworkDiagnosticsEngine(
                 sock.soTimeout = timeoutMs
                 sock.startHandshake()
 
+                // Verify server X.509 certificate matches the DoT hostname (prevents port-853 MITM)
+                if (sniHostname.isNotBlank() &&
+                    !HttpsURLConnection.getDefaultHostnameVerifier().verify(sniHostname, sock.session)
+                ) {
+                    throw SSLPeerUnverifiedException("DoT certificate hostname mismatch for $sniHostname")
+                }
+
                 // RFC 7858: 2-byte big-endian length prefix followed by wire DNS query
                 val dos = DataOutputStream(sock.outputStream)
                 dos.writeShort(query.size)
@@ -340,6 +351,31 @@ class UltraNetworkDiagnosticsEngine(
 
     // ======================== #52: DNS Hijacking, DNSSEC & Leak Auditor ========================
 
+    internal fun evaluatePort53Interception(
+        udpIps: Set<String>,
+        dohIps: Set<String>,
+        canaryOneOneUdpIps: Set<String>?
+    ): Boolean {
+        if (udpIps.isEmpty() || dohIps.isEmpty()) return false
+        if (udpIps.intersect(dohIps).isNotEmpty()) return false
+        val udpPrefixes16 = udpIps.map { it.split(".").take(2).joinToString(".") }.toSet()
+        val dohPrefixes16 = dohIps.map { it.split(".").take(2).joinToString(".") }.toSet()
+        if (udpPrefixes16.intersect(dohPrefixes16).isNotEmpty()) return false
+
+        // Cross-check with deterministic Cloudflare canary (one.one.one.one -> 1.1.1.1 / 1.0.0.1)
+        // so multi-CDN domains rotating across unrelated /16 pools do not false-positive.
+        if (canaryOneOneUdpIps != null) {
+            val expectedCanary = setOf("1.1.1.1", "1.0.0.1")
+            if (canaryOneOneUdpIps.intersect(expectedCanary).isNotEmpty()) {
+                return false
+            }
+            if (canaryOneOneUdpIps.isNotEmpty()) {
+                return true
+            }
+        }
+        return true
+    }
+
     suspend fun runDnsSecurityAudit(domainInput: String = "cloudflare.com"): DnsSecurityAuditResult =
         withContext(Dispatchers.IO) {
             val domain = domainInput.trim().ifBlank { "cloudflare.com" }
@@ -359,9 +395,12 @@ class UltraNetworkDiagnosticsEngine(
                 val dohJob = async {
                     queryDohDns("https://cloudflare-dns.com/dns-query", domain).first
                 }
-                val dnssecBadJob = async {
+                val dnssecBadUdpJob = async {
                     // Validating DNSSEC resolvers must refuse dnssec-failed.org with SERVFAIL (rcode 2)
                     queryDnsRecords("dnssec-failed.org", DnsRecordType.A, "1.1.1.1", timeoutMs = 2_500)
+                }
+                val dnssecBadSysJob = async {
+                    runCatching { InetAddress.getByName("dnssec-failed.org").hostAddress }.getOrNull()
                 }
                 val whoamiJob = async {
                     runCatching { InetAddress.getByName("whoami.akamai.net").hostAddress }.getOrNull()
@@ -371,24 +410,38 @@ class UltraNetworkDiagnosticsEngine(
                 val nxIp = nxProbeJob.await()
                 val udpResp = udpJob.await()
                 val dohPkt = dohJob.await()
-                val dnssecBadResp = dnssecBadJob.await()
+                val dnssecBadResp = dnssecBadUdpJob.await()
+                val dnssecBadSysIp = dnssecBadSysJob.await()
                 val resolverId = whoamiJob.await()
 
-                val udpIp = udpResp.records.firstOrNull { it.type == "A" }?.value
-                val dohIp = dohPkt?.records?.firstOrNull { it.type == "A" }?.value
+                val udpIps = udpResp.records.filter { it.type == "A" }.map { it.value }.toSet()
+                val dohIps = dohPkt?.records?.filter { it.type == "A" }?.map { it.value }?.toSet().orEmpty()
+                val udpIp = udpIps.firstOrNull()
+                val dohIp = dohIps.firstOrNull()
 
-                // Check if UDP port-53 answer belongs to a completely different /16 prefix than encrypted DoH to the SAME Cloudflare 1.1.1.1
-                val port53Intercepted = if (udpIp != null && dohIp != null) {
-                    val udpPrefix16 = udpIp.split(".").take(2).joinToString(".")
-                    val dohPrefix16 = dohIp.split(".").take(2).joinToString(".")
-                    udpPrefix16 != dohPrefix16 && udpResp.records.none { it.value == dohIp }
+                // Only query the deterministic one.one.one.one canary if user domain's UDP vs DoH /16 sets differ
+                val needsCanary = udpIps.isNotEmpty() && dohIps.isNotEmpty() &&
+                    udpIps.intersect(dohIps).isEmpty() &&
+                    udpIps.map { it.split(".").take(2).joinToString(".") }.toSet()
+                        .intersect(dohIps.map { it.split(".").take(2).joinToString(".") }.toSet()).isEmpty()
+                val canaryUdpIps = if (needsCanary) {
+                    val canaryResp = queryDnsRecords("one.one.one.one", DnsRecordType.A, "1.1.1.1", timeoutMs = 2_000)
+                    canaryResp.records.filter { it.type == "A" }.map { it.value }.toSet()
                 } else {
-                    false
+                    null
                 }
+                val port53Intercepted = evaluatePort53Interception(udpIps, dohIps, canaryUdpIps)
 
                 val nxHijacked = !nxIp.isNullOrBlank()
                 val dnssecAd = udpResp.isDnssecAuthenticated || dohPkt?.isDnssecAuthenticated == true
-                val dnssecBadBlocked = dnssecBadResp.rcode == 2 || (dnssecBadResp.error == null && dnssecBadResp.records.isEmpty())
+                val udpBadBlocked = dnssecBadResp.rcode == 2 || (dnssecBadResp.error == null && dnssecBadResp.records.isEmpty())
+                val sysBadBlocked = dnssecBadSysIp.isNullOrBlank()
+                val dnssecBadBlocked = if (dnssecBadResp.error == null) {
+                    udpBadBlocked && sysBadBlocked
+                } else {
+                    // Outbound UDP:53 blocked/unreachable: judge using System DNS refusal when online
+                    sysIp != null && sysBadBlocked
+                }
 
                 val status = when {
                     nxHijacked -> DnsHijackStatus.NXDOMAIN_HIJACKED
@@ -465,38 +518,54 @@ class UltraNetworkDiagnosticsEngine(
 
     // ======================== #54: STUN RFC 5389 / 5780 Gaming NAT Classifier ========================
 
+    private val defaultStunServers = listOf(
+        "stun.cloudflare.com" to 3478,
+        "stun.l.google.com" to 19302,
+        "stun.stunprotocol.org" to 3478
+    )
+
     suspend fun runStunNatTest(
         localIpv4: String,
-        servers: List<Pair<String, Int>> = listOf(
-            "stun.cloudflare.com" to 3478,
-            "stun.l.google.com" to 19302,
-            "stun.stunprotocol.org" to 3478
-        )
+        localIpv6: String = "",
+        servers: List<Pair<String, Int>> = defaultStunServers,
+        filteringServer: Pair<String, Int>? = if (servers === defaultStunServers) "stun.stunprotocol.org" to 3478 else null
     ): StunNatReport = withContext(Dispatchers.IO) {
         runCatching {
             DatagramSocket().use { sock ->
                 sock.soTimeout = 2_200
                 val localPort = sock.localPort
                 val mappings = mutableListOf<StunEndpointMapping>()
+                var pinnedIpv6: Boolean? = null
                 var openFilteringReply = false
 
                 for ((host, port) in servers) {
                     if (mappings.size >= 2) break
-                    val mapping = probeStunOnSharedSocket(sock, host, port, changeIp = false, changePort = false)
+                    val mapping = probeStunOnSharedSocket(
+                        sock = sock,
+                        host = host,
+                        port = port,
+                        changeIp = false,
+                        changePort = false,
+                        requireIpv6 = pinnedIpv6
+                    )
                     if (mapping != null) {
+                        if (pinnedIpv6 == null) {
+                            pinnedIpv6 = mapping.mappedIp.contains(":")
+                        }
                         mappings += mapping
                     }
                 }
 
-                // Optional RFC 5780 Change-IP+Port filtering check on stunprotocol.org if primary succeeded
-                if (mappings.isNotEmpty()) {
+                // Optional RFC 5780 Change-IP+Port filtering check only when configured & matching address family
+                if (mappings.isNotEmpty() && filteringServer != null) {
                     val filterProbe = probeStunOnSharedSocket(
-                        sock,
-                        "stun.stunprotocol.org",
-                        3478,
+                        sock = sock,
+                        host = filteringServer.first,
+                        port = filteringServer.second,
                         changeIp = true,
                         changePort = true,
-                        timeoutMs = 1_100
+                        timeoutMs = 1_100,
+                        requireIpv6 = pinnedIpv6
                     )
                     openFilteringReply = filterProbe != null
                 }
@@ -507,7 +576,8 @@ class UltraNetworkDiagnosticsEngine(
                     localIpv4 = localIpv4,
                     mapping1 = m1,
                     mapping2 = m2,
-                    openFilteringReply = openFilteringReply
+                    openFilteringReply = openFilteringReply,
+                    localIpv6 = localIpv6
                 )
 
                 StunNatReport(
@@ -536,9 +606,15 @@ class UltraNetworkDiagnosticsEngine(
         port: Int,
         changeIp: Boolean,
         changePort: Boolean,
-        timeoutMs: Int = 2_000
+        timeoutMs: Int = 2_000,
+        requireIpv6: Boolean? = null
     ): StunEndpointMapping? = runCatching {
-        val addr = InetAddress.getByName(host)
+        val candidates = InetAddress.getAllByName(host)
+        val addr = when (requireIpv6) {
+            false -> candidates.firstOrNull { it is Inet4Address } ?: return@runCatching null
+            true -> candidates.firstOrNull { it is Inet6Address } ?: return@runCatching null
+            null -> candidates.firstOrNull { it is Inet4Address } ?: candidates.firstOrNull() ?: return@runCatching null
+        }
         val txId = ByteArray(12).also { Random.nextBytes(it) }
         val req = WireProtocolCodec.buildStunBindingRequest(txId, changeIp, changePort)
         val startNs = System.nanoTime()
@@ -553,6 +629,9 @@ class UltraNetworkDiagnosticsEngine(
             sock.soTimeout = remMs
             val resp = DatagramPacket(buf, buf.size)
             sock.receive(resp)
+            // RFC 5780 CHANGE-REQUEST only proves Full Cone if reply truly arrived from an alternate IP/port
+            if (changeIp && resp.address == addr) continue
+            if (changePort && resp.port == port) continue
             val parsed = WireProtocolCodec.parseStunBindingResponse(resp.data, resp.length, txId)
             if (parsed != null) {
                 val rttMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
@@ -620,36 +699,45 @@ class UltraNetworkDiagnosticsEngine(
             val dnsMs = (System.nanoTime() - dnsStartNs) / 1_000_000.0
             val resolvedIp = addr.hostAddress.orEmpty()
 
-            // Phase 2: Raw TCP Connect
+            // Phase 2: Raw TCP Connect (guaranteed cleanup even if TLS wrapping/handshake throws)
             val tcpStartNs = System.nanoTime()
             val rawSocket = Socket()
-            rawSocket.connect(InetSocketAddress(addr, port), 5_000)
-            rawSocket.soTimeout = 6_000
-            val tcpMs = (System.nanoTime() - tcpStartNs) / 1_000_000.0
+            var activeSocket: Socket? = null
+            try {
+                rawSocket.connect(InetSocketAddress(addr, port), 5_000)
+                rawSocket.soTimeout = 6_000
+                val tcpMs = (System.nanoTime() - tcpStartNs) / 1_000_000.0
 
-            var tlsMs = 0.0
-            var tlsProtocol = "Plain HTTP"
-            val activeSocket: Socket = if (isHttps) {
-                val tlsStartNs = System.nanoTime()
-                val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
-                val sslSock = factory.createSocket(rawSocket, host, port, true) as SSLSocket
-                val params = sslSock.sslParameters
-                val isIpLiteral = host.matches(Regex("""^\d{1,3}(\.\d{1,3}){3}$""")) || host.contains(":")
-                if (!isIpLiteral) {
-                    runCatching { params.serverNames = listOf(SNIHostName(host)) }
+                var tlsMs = 0.0
+                var tlsProtocol = "Plain HTTP"
+                val bareHost = host.removePrefix("[").removeSuffix("]")
+                val isIpLiteral = bareHost.matches(Regex("""^\d{1,3}(\.\d{1,3}){3}$""")) || bareHost.contains(":")
+
+                activeSocket = if (isHttps) {
+                    val tlsStartNs = System.nanoTime()
+                    val factory = SSLSocketFactory.getDefault() as SSLSocketFactory
+                    val sslSock = factory.createSocket(rawSocket, bareHost, port, true) as SSLSocket
+                    val params = sslSock.sslParameters
+                    if (!isIpLiteral) {
+                        runCatching { params.serverNames = listOf(SNIHostName(bareHost)) }
+                    }
+                    sslSock.sslParameters = params
+                    sslSock.soTimeout = 6_000
+                    sslSock.startHandshake()
+                    if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(bareHost, sslSock.session)) {
+                        runCatching { sslSock.close() }
+                        throw SSLPeerUnverifiedException("HTTPS certificate hostname mismatch for $bareHost")
+                    }
+                    tlsMs = (System.nanoTime() - tlsStartNs) / 1_000_000.0
+                    tlsProtocol = sslSock.session.protocol.orEmpty()
+                    sslSock
+                } else {
+                    rawSocket
                 }
-                sslSock.sslParameters = params
-                sslSock.soTimeout = 6_000
-                sslSock.startHandshake()
-                tlsMs = (System.nanoTime() - tlsStartNs) / 1_000_000.0
-                tlsProtocol = sslSock.session.protocol.orEmpty()
-                sslSock
-            } else {
-                rawSocket
-            }
 
-            activeSocket.use { sock ->
-                val hostHeader = if ((isHttps && port == 443) || (!isHttps && port == 80)) host else "$host:$port"
+                val sock = activeSocket
+                val formattedHost = if (bareHost.contains(":") && !host.startsWith("[")) "[$bareHost]" else host
+                val hostHeader = if ((isHttps && port == 443) || (!isHttps && port == 80)) formattedHost else "$formattedHost:$port"
                 val req = "GET $path HTTP/1.1\r\n" +
                     "Host: $hostHeader\r\n" +
                     "User-Agent: WiCellLog/3.0\r\n" +
@@ -679,32 +767,82 @@ class UltraNetworkDiagnosticsEngine(
                     )
                 }
 
-                // Phase 4: Read headers + up to 256 KB body to measure transfer time
+                // Phase 4: Read headers + body (honoring Content-Length, 204/304, chunked EOF, and 256 KB cap
+                // so keep-alive servers never stall waiting for socket timeout!)
                 val transferStartNs = System.nanoTime()
                 val headerBuf = java.io.ByteArrayOutputStream()
                 headerBuf.write(firstByte)
                 val chunk = ByteArray(8192)
                 var totalRead = 1L
                 var headerEnded = false
-                var bodyBytesCap = 262_144L
-                while (totalRead < bodyBytesCap) {
-                    val n = input.read(chunk)
-                    if (n <= 0) break
-                    totalRead += n
-                    if (!headerEnded) {
-                        headerBuf.write(chunk, 0, n)
-                        if (headerBuf.size() > 16_384 || headerBuf.toString("ISO-8859-1").contains("\r\n\r\n")) {
-                            headerEnded = true
+                var expectedTotalBytes: Long? = null
+                var isChunked = false
+                var tailWindow = ""
+                val bodyBytesCap = 262_144L
+                var parsedStatusCode: Int? = null
+                val mergedHeaders = LinkedHashMap<String, MutableList<String>>()
+
+                fun tryParseCompletedHeaders() {
+                    if (headerEnded) return
+                    val rawStr = headerBuf.toString("ISO-8859-1")
+                    val crlfIdx = rawStr.indexOf("\r\n\r\n")
+                    val lfIdx = if (crlfIdx < 0) rawStr.indexOf("\n\n") else -1
+                    val sepIdx = if (crlfIdx >= 0) crlfIdx else lfIdx
+                    val sepLen = if (crlfIdx >= 0) 4 else if (lfIdx >= 0) 2 else 0
+                    if (sepIdx >= 0 || headerBuf.size() > 16_384) {
+                        headerEnded = true
+                        val headerText = if (sepIdx >= 0) rawStr.substring(0, sepIdx) else rawStr
+                        val lines = headerText.lines()
+                        parsedStatusCode = lines.firstOrNull()?.split(" ")?.getOrNull(1)?.toIntOrNull()
+                        lines.drop(1).forEach { line ->
+                            val colon = line.indexOf(':')
+                            if (colon > 0) {
+                                val k = line.substring(0, colon).trim().lowercase(Locale.US)
+                                val v = line.substring(colon + 1).trim()
+                                mergedHeaders.getOrPut(k) { mutableListOf() }.add(v)
+                            }
+                        }
+                        if (sepIdx >= 0) {
+                            val headerByteEnd = sepIdx + sepLen
+                            val status = parsedStatusCode
+                            val cl = mergedHeaders["content-length"]?.firstOrNull()?.toLongOrNull()
+                            val te = mergedHeaders["transfer-encoding"]?.joinToString(",").orEmpty()
+                            isChunked = te.contains("chunked", ignoreCase = true)
+                            expectedTotalBytes = when {
+                                status == 204 || status == 304 -> headerByteEnd.toLong()
+                                cl != null && cl >= 0L -> headerByteEnd.toLong() + cl
+                                else -> null
+                            }
+                            if (isChunked && rawStr.length > headerByteEnd) {
+                                tailWindow = rawStr.substring(headerByteEnd).takeLast(16)
+                            }
                         }
                     }
                 }
-                val transferMs = (System.nanoTime() - transferStartNs) / 1_000_000.0
-                val rawHeaderBlock = headerBuf.toString("ISO-8859-1").substringBefore("\r\n\r\n")
-                val headerLines = rawHeaderBlock.lines()
-                val statusCode = headerLines.firstOrNull()?.split(" ")?.getOrNull(1)?.toIntOrNull()
-                val headers = headerLines.drop(1).associate { line ->
-                    line.substringBefore(":").trim().lowercase(Locale.US) to line.substringAfter(":", "").trim()
+
+                try {
+                    while (totalRead < bodyBytesCap) {
+                        if (expectedTotalBytes != null && totalRead >= expectedTotalBytes!!) break
+                        if (isChunked && (tailWindow == "0\r\n\r\n" || tailWindow.endsWith("\r\n0\r\n\r\n"))) break
+                        val n = input.read(chunk)
+                        if (n <= 0) break
+                        totalRead += n
+                        if (!headerEnded) {
+                            headerBuf.write(chunk, 0, n)
+                            tryParseCompletedHeaders()
+                        } else if (isChunked) {
+                            val piece = String(chunk, 0, n, Charsets.ISO_8859_1)
+                            tailWindow = (tailWindow + piece).takeLast(16)
+                        }
+                    }
+                } catch (_: SocketTimeoutException) {
+                    // If headers already arrived, keep the measured response instead of failing the probe
+                    if (!headerEnded) throw SocketTimeoutException("Timed out reading HTTP response headers")
                 }
+                tryParseCompletedHeaders()
+                val transferMs = (System.nanoTime() - transferStartNs) / 1_000_000.0
+
+                val headers = mergedHeaders.mapValues { (_, vals) -> vals.joinToString(", ") }
                 val cacheHeader = headers["cf-cache-status"]
                     ?: headers["x-cache"]
                     ?: headers["x-vercel-cache"]
@@ -716,7 +854,7 @@ class UltraNetworkDiagnosticsEngine(
                 HttpWaterfallResult(
                     url = normalizedUrl,
                     resolvedIp = resolvedIp,
-                    statusCode = statusCode,
+                    statusCode = parsedStatusCode,
                     tlsProtocol = tlsProtocol,
                     dnsMs = dnsMs,
                     tcpMs = tcpMs,
@@ -729,6 +867,9 @@ class UltraNetworkDiagnosticsEngine(
                     supportsHttp3AltSvc = supportsH3,
                     serverHeader = headers["server"].orEmpty()
                 )
+            } finally {
+                runCatching { activeSocket?.close() }
+                runCatching { if (!rawSocket.isClosed) rawSocket.close() }
             }
         }.getOrElse { ex ->
             HttpWaterfallResult(url = normalizedUrl, error = ex.message ?: "HTTP timing probe failed")
@@ -764,9 +905,17 @@ class UltraNetworkDiagnosticsEngine(
     // ======================== #58: RIPEstat Keyless BGP / ASN & RPKI Lookup ========================
 
     suspend fun lookupBgpAsn(ipInput: String): BgpAsnInfo = withContext(Dispatchers.IO) {
-        val clean = ipInput.trim()
-        if (clean.isBlank()) return@withContext BgpAsnInfo(ipInput, error = "Enter an IPv4 or IPv6 address")
+        val raw = ipInput.trim().substringBefore("/")
+        if (raw.isBlank()) return@withContext BgpAsnInfo(ipInput, error = "Enter an IPv4, IPv6, or domain")
         runCatching {
+            val isIpLiteral = com.wicelllog.analyzer.domain.SubnetCidrCalculator.parseIpv4ToLong(raw) != null ||
+                UltraRfAndCalcEngine.parseIpv6Bytes(raw) != null
+            val clean = if (isIpLiteral) {
+                raw.removePrefix("[").removeSuffix("]")
+            } else {
+                InetAddress.getByName(raw).hostAddress
+                    ?: return@runCatching BgpAsnInfo(raw, error = "Could not resolve $raw")
+            }
             val encoded = URLEncoder.encode(clean, "UTF-8")
             val netJson = httpGetText("https://stat.ripe.net/data/network-info/data.json?resource=$encoded")
                 ?: return@runCatching BgpAsnInfo(clean, error = "RIPEstat unreachable")
@@ -779,18 +928,18 @@ class UltraNetworkDiagnosticsEngine(
             val rpkiJson = httpGetText(
                 "https://stat.ripe.net/data/rpki-validation/data.json?resource=$asnDigits&prefix=$prefixEnc"
             )
-            // Also fetch AS holder name if absent
+            // Also fetch AS holder name if absent using JSON AST parser
             val asOverviewJson = if (initial.holder.isBlank()) {
                 httpGetText("https://stat.ripe.net/data/as-overview/data.json?resource=$asnDigits")
             } else {
                 null
             }
             val holder = initial.holder.ifBlank {
-                Regex(""""holder"\s*:\s*"([^"]+)"""").find(asOverviewJson.orEmpty())?.groupValues?.get(1).orEmpty()
+                UltraRfAndCalcEngine.parseRipestatAsHolder(asOverviewJson)
             }
             UltraRfAndCalcEngine.parseRipestatBgpAndRpki(clean, netJson, rpkiJson).copy(holder = holder)
         }.getOrElse { ex ->
-            BgpAsnInfo(clean, error = ex.message ?: "BGP lookup failed")
+            BgpAsnInfo(raw, error = ex.message ?: "BGP lookup failed")
         }
     }
 
@@ -834,25 +983,28 @@ class UltraNetworkDiagnosticsEngine(
             // Phase A: Lock OFF (8 pings)
             wifiEngine.setLowLatencyLockEnabled(false)
             delay(180L)
-            val offSamples = (1..8).map { seq ->
-                val s = baseDiagnostics.pingOnce(target, seq, timeoutMs = 900)
-                delay(110L)
-                s
+            val offSamples = mutableListOf<com.wicelllog.analyzer.data.model.PingSample>()
+            for (seq in 1..8) {
+                if (!currentCoroutineContext().isActive) break
+                offSamples += baseDiagnostics.pingOnce(target, seq, timeoutMs = 900)
+                if (seq < 8) delay(110L)
             }
             val offStats = NetworkPortCatalog.computePingStats(target, offSamples)
 
             // Phase B: Lock ON (8 pings)
             wifiEngine.setLowLatencyLockEnabled(true)
             delay(180L)
-            val onSamples = (1..8).map { seq ->
-                val s = baseDiagnostics.pingOnce(target, seq, timeoutMs = 900)
-                delay(110L)
-                s
+            val onSamples = mutableListOf<com.wicelllog.analyzer.data.model.PingSample>()
+            for (seq in 1..8) {
+                if (!currentCoroutineContext().isActive) break
+                onSamples += baseDiagnostics.pingOnce(target, seq, timeoutMs = 900)
+                if (seq < 8) delay(110L)
             }
             val onStats = NetworkPortCatalog.computePingStats(target, onSamples)
 
             val latDelta = if (offStats.avgMs != null && onStats.avgMs != null) onStats.avgMs - offStats.avgMs else null
             val jitDelta = if (offStats.jitterMs != null && onStats.jitterMs != null) onStats.jitterMs - offStats.jitterMs else null
+            val allFailed = offStats.avgMs == null && onStats.avgMs == null
 
             LowLatencyBenchResult(
                 lockSupportedLowLatency = wifiEngine.isLowLatencyApiSupported(),
@@ -861,7 +1013,8 @@ class UltraNetworkDiagnosticsEngine(
                 onAvgMs = onStats.avgMs,
                 onJitterMs = onStats.jitterMs,
                 latencyDeltaMs = latDelta,
-                jitterDeltaMs = jitDelta
+                jitterDeltaMs = jitDelta,
+                error = if (allFailed) "Gateway $target did not respond to ICMP/TCP pings" else null
             )
         } finally {
             wifiEngine.setLowLatencyLockEnabled(wasHeld)

@@ -406,10 +406,20 @@ data class Cost231HataResult(
     val signalGrade: SignalGrade
 )
 
+enum class NtnReasonCode {
+    NO_CELL_LINK,
+    ANDROID_NTN_SERVICE_STATE,
+    NTN_BAND_SIGNATURE,
+    SATELLITE_OPERATOR,
+    TERRESTRIAL
+}
+
 data class NtnStatusReport(
     val isSatelliteActive: Boolean,
     val reason: String,
-    val isAndroid15ApiDetected: Boolean
+    val isAndroid15ApiDetected: Boolean,
+    val reasonCode: NtnReasonCode = NtnReasonCode.TERRESTRIAL,
+    val detailArg: String = ""
 )
 
 data class SimSlotTelemetry(

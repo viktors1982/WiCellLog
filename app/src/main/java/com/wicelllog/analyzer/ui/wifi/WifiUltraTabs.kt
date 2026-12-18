@@ -49,6 +49,7 @@ import com.wicelllog.analyzer.ui.components.GradeBadge
 import com.wicelllog.analyzer.ui.components.MetricPill
 import com.wicelllog.analyzer.ui.components.SectionCard
 import com.wicelllog.analyzer.ui.components.gradeColor
+import com.wicelllog.analyzer.ui.localizedPriority
 import com.wicelllog.analyzer.ui.localizedStickyClientStatus
 import com.wicelllog.analyzer.ui.localizedWifiRecommendation
 import com.wicelllog.analyzer.ui.theme.SignalCritical
@@ -79,26 +80,43 @@ fun WifiOptimizerTab(viewModel: MainViewModel) {
     val stickyReport = remember(wifi, aps) { WifiOptimizerEngine.analyzeStickyClientAndInterference(wifi, aps) }
     val rttSupported = remember { viewModel.isWifiRttSupported() }
 
-    // ITU-R P.1238 Multi-Wall Indoor Planner state
+    // ITU-R P.1238 Multi-Wall Indoor Planner state (all 6 wall materials + floors)
     var wallFreqMhz by remember { mutableIntStateOf(5200) }
     var wallDistStr by remember { mutableStateOf("8.0") }
     var wallTxStr by remember { mutableStateOf("20") }
     var drywallCount by remember { mutableIntStateOf(1) }
+    var glassCount by remember { mutableIntStateOf(0) }
     var brickCount by remember { mutableIntStateOf(0) }
     var concreteCount by remember { mutableIntStateOf(1) }
+    var reinfConcreteCount by remember { mutableIntStateOf(0) }
+    var metalDoorCount by remember { mutableIntStateOf(0) }
     var floorCount by remember { mutableIntStateOf(0) }
 
-    val indoorRes = remember(wallFreqMhz, wallDistStr, wallTxStr, drywallCount, brickCount, concreteCount, floorCount) {
-        val d = wallDistStr.trim().toDoubleOrNull() ?: 8.0
-        val tx = wallTxStr.trim().toDoubleOrNull() ?: 20.0
+    val rssiEstimatedMeters = remember(wifi.isConnected, wifi.rssiDbm, wifi.frequencyMhz) {
+        if (wifi.isConnected) {
+            WifiOptimizerEngine.estimateDistanceFromRssi(wifi.rssiDbm, wifi.frequencyMhz)
+        } else {
+            null
+        }
+    }
+
+    val indoorRes = remember(
+        wallFreqMhz, wallDistStr, wallTxStr,
+        drywallCount, glassCount, brickCount, concreteCount, reinfConcreteCount, metalDoorCount, floorCount
+    ) {
+        val d = wallDistStr.trim().replace(',', '.').toDoubleOrNull() ?: 8.0
+        val tx = wallTxStr.trim().replace(',', '.').toDoubleOrNull() ?: 20.0
         WifiOptimizerEngine.computeIndoorPropagation(
             frequencyMhz = wallFreqMhz.toDouble(),
             distanceMeters = d,
             txPowerDbm = tx,
             walls = mapOf(
                 IndoorWallMaterial.DRYWALL to drywallCount,
+                IndoorWallMaterial.GLASS to glassCount,
                 IndoorWallMaterial.BRICK to brickCount,
-                IndoorWallMaterial.CONCRETE to concreteCount
+                IndoorWallMaterial.CONCRETE to concreteCount,
+                IndoorWallMaterial.REINFORCED_CONCRETE to reinfConcreteCount,
+                IndoorWallMaterial.METAL_DOOR to metalDoorCount
             ),
             floors = floorCount
         )
@@ -128,7 +146,9 @@ fun WifiOptimizerTab(viewModel: MainViewModel) {
                     )
                     MetricPill(
                         label = stringResource(R.string.wifi_opt_best_ch),
-                        value = optReport.recommendedChannel?.let { "Ch $it (${optReport.recommendedChannelScore ?: 0}%)" } ?: "—",
+                        value = optReport.recommendedChannel?.let {
+                            "${stringResource(R.string.wifi_channel_short, it)} (${optReport.recommendedChannelScore ?: 0}%)"
+                        } ?: "—",
                         accent = WifiCyan,
                         modifier = Modifier.weight(1f)
                     )
@@ -157,7 +177,7 @@ fun WifiOptimizerTab(viewModel: MainViewModel) {
                             RecommendationPriority.TIP -> SignalExcellent
                         }
                         Text(
-                            text = "• [${rec.priority.name}] ${localizedWifiRecommendation(rec)}",
+                            text = "• [${localizedPriority(rec.priority)}] ${localizedWifiRecommendation(rec)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = col,
                             modifier = Modifier.padding(vertical = 2.dp)
@@ -310,6 +330,18 @@ fun WifiOptimizerTab(viewModel: MainViewModel) {
                     )
                 }
 
+                if (rssiEstimatedMeters != null) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        text = stringResource(
+                            R.string.wifi_rtt_rssi_fallback,
+                            "%.1f".format(Locale.US, rssiEstimatedMeters)
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = WifiCyan
+                    )
+                }
+
                 Spacer(Modifier.height(10.dp))
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     listOf(2437 to "2.4 GHz", 5200 to "5 GHz", 6175 to "6 GHz").forEach { (freq, lbl) ->
@@ -339,8 +371,11 @@ fun WifiOptimizerTab(viewModel: MainViewModel) {
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     WallCounterChip(stringResource(R.string.wifi_wall_drywall), drywallCount) { drywallCount = (drywallCount + 1) % 6 }
+                    WallCounterChip(stringResource(R.string.wifi_wall_glass), glassCount) { glassCount = (glassCount + 1) % 5 }
                     WallCounterChip(stringResource(R.string.wifi_wall_brick), brickCount) { brickCount = (brickCount + 1) % 5 }
                     WallCounterChip(stringResource(R.string.wifi_wall_concrete), concreteCount) { concreteCount = (concreteCount + 1) % 5 }
+                    WallCounterChip(stringResource(R.string.wifi_wall_reinf_concrete), reinfConcreteCount) { reinfConcreteCount = (reinfConcreteCount + 1) % 4 }
+                    WallCounterChip(stringResource(R.string.wifi_wall_metal_door), metalDoorCount) { metalDoorCount = (metalDoorCount + 1) % 4 }
                     WallCounterChip(stringResource(R.string.wifi_wall_floors), floorCount) { floorCount = (floorCount + 1) % 4 }
                 }
                 indoorRes?.let { res ->

@@ -22,6 +22,7 @@ import com.wicelllog.analyzer.data.model.StunNatType
 import com.wicelllog.analyzer.data.model.VoipCodec
 import com.wicelllog.analyzer.data.model.WifiBand
 import com.wicelllog.analyzer.data.model.WifiConnectionInfo
+import com.wicelllog.analyzer.data.model.WifiSecurityLevel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -84,6 +85,24 @@ class UltraRfAndCalcEngineTest {
 
         val empty = UltraRfAndCalcEngine.parseRipestatBgpAndRpki("192.168.1.1", """{"data":{}}""")
         assertNotNull(empty.error)
+
+        // Real RIPEstat payload order (outer "status":"ok" AFTER "data", numeric ASNs, IPv6 prefix, nested ROA status)
+        val realNetV6 = """{"messages":[],"data":{"asns":[13335,13336],"prefix":"2606:4700:4700::/48"},"status":"ok","status_code":200}"""
+        val realRpki = """{"data":{"validating_roas":[{"origin":"13335","validity":"valid","status":"valid"}],"status":"invalid_asn"},"status":"ok"}"""
+        val v6Parsed = UltraRfAndCalcEngine.parseRipestatBgpAndRpki("2606:4700:4700::1111", realNetV6, realRpki)
+        assertNull(v6Parsed.error)
+        assertEquals("AS13335", v6Parsed.asn)
+        assertEquals("2606:4700:4700::/48", v6Parsed.prefix)
+        assertEquals(
+            "Must read top-level data.status (invalid_asn), NOT nested ROA status (valid)!",
+            RpkiStatus.INVALID,
+            v6Parsed.rpkiStatus
+        )
+
+        // AST holder parser reads data.holder even when unrelated keys exist
+        val asOverview = """{"holder":"WRONG_OUTER","data":{"resource":"13335","holder":"CLOUDFLARENET, US"},"status":"ok"}"""
+        assertEquals("CLOUDFLARENET, US", UltraRfAndCalcEngine.parseRipestatAsHolder(asOverview))
+        assertNotNull(UltraRfAndCalcEngine.parseRipestatBgpAndRpki("1.1.1.1", "not-json").error)
     }
 
     // ======================== #59: IPv6 CIDR, Modified EUI-64 & TCP BDP ========================
@@ -103,6 +122,15 @@ class UltraRfAndCalcEngineTest {
         assertEquals("Link-Local (fe80::/10)", UltraRfAndCalcEngine.calculateIpv6Cidr("fe80::1/64")!!.addressScope)
         assertNull(UltraRfAndCalcEngine.calculateIpv6Cidr("not-an-ipv6/64"))
         assertNull(UltraRfAndCalcEngine.calculateIpv6Cidr("2001:db8::1/129"))
+        assertNull("Signed hex token +1 must be rejected", UltraRfAndCalcEngine.parseIpv6Bytes("2001:+db8::+1"))
+
+        // RFC 4291 IPv4-mapped IPv6 & NAT64 well-known prefix
+        val v4Mapped = UltraRfAndCalcEngine.calculateIpv6Cidr("::ffff:192.0.2.128/96")
+        assertNotNull(v4Mapped)
+        assertTrue(v4Mapped!!.addressScope.contains("IPv4-Mapped"))
+        val nat64 = UltraRfAndCalcEngine.calculateIpv6Cidr("64:ff9b::1.1.1.1/96")
+        assertNotNull(nat64)
+        assertTrue(nat64!!.addressScope.contains("NAT64"))
 
         // Modified EUI-64: AA (10101010) XOR 0x02 = A8 (10101000)
         assertEquals("fe80::a8bb:ccff:fedd:eeff", UltraRfAndCalcEngine.macToEui64Ipv6("AA:BB:CC:DD:EE:FF"))
@@ -172,6 +200,14 @@ class UltraRfAndCalcEngineTest {
         assertEquals(25, report.pct5gNsa)
         assertEquals(50, report.pct4gLte)
         assertTrue(report.stabilityScore < 90)
+
+        // Short 1–2 digit Cell IDs (e.g., GSM/private cells CI 12 -> CI 45 -> CI 12) must still detect ping-pong
+        val shortCiEvents = listOf(
+            RfEventEntity(1, base, "CELL_HANDOFF", "Cell Handoff → CI 12", ""),
+            RfEventEntity(2, base + 20_000L, "CELL_HANDOFF", "Cell Handoff → CI 45", ""),
+            RfEventEntity(3, base + 40_000L, "CELL_HANDOFF", "Cell Handoff → CI 12", "")
+        )
+        assertEquals(1, UltraRfAndCalcEngine.analyzeCellStability(shortCiEvents, emptyList()).pingPongCount)
     }
 
     @Test
@@ -241,6 +277,27 @@ class UltraRfAndCalcEngineTest {
         assertTrue(FullStackActionCode.LAN_HIGH_LOCAL_LAG in actionCodes)
         assertTrue(FullStackActionCode.DNS_HIJACK_OR_DNSSEC_WARN in actionCodes)
         assertTrue(FullStackActionCode.NAT_STRICT_OR_CGNAT_WARN in actionCodes)
+
+        // 2.4 GHz 40 MHz badge must NOT say "Ch 40 MHz"
+        val audit24 = UltraRfAndCalcEngine.synthesizeFullStackAudit(
+            wifi = WifiConnectionInfo(
+                isConnected = true, ssid = "Wide24", bssid = "AA:BB:CC:DD:EE:01",
+                rssiDbm = -58, band = WifiBand.BAND_2_4_GHZ, channel = 1, channelWidthMhz = 40,
+                securityLabel = WifiSecurityLevel.WPA2_PSK.label, qualityScore = 80
+            ),
+            aps = emptyList(),
+            cell = null,
+            neighbors = emptyList(),
+            bottleneck = null,
+            bufferbloat = null,
+            dnsAudit = null,
+            stunNat = null,
+            isLowLatencyLockOn = true
+        )
+        val chAction = audit24.actions.firstOrNull { it.code == FullStackActionCode.WIFI_CHANGE_CHANNEL }
+        assertNotNull(chAction)
+        assertFalse("Badge must not say 'Ch 40 MHz', got ${chAction!!.metricBadge}", chAction.metricBadge.startsWith("Ch "))
+        assertEquals("2.4G 40 MHz", chAction.metricBadge)
 
         // #66 LAN Inventory CSV & Homelab JSON
         val csvOut = StringWriter()

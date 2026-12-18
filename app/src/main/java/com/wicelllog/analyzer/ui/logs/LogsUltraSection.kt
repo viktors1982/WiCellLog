@@ -119,6 +119,27 @@ fun BaselineSnapshotsCard(viewModel: MainViewModel) {
                     modifier = Modifier.weight(1f)
                 )
             }
+            Spacer(Modifier.height(6.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                MetricPill(
+                    label = stringResource(R.string.logs_snapshot_delta_cell),
+                    value = diff.cellRsrpDeltaDb?.let { "${if (it >= 0) "+" else ""}$it dB" } ?: "—",
+                    accent = if ((diff.cellRsrpDeltaDb ?: 0) >= 0) SignalExcellent else SignalCritical,
+                    modifier = Modifier.weight(1f)
+                )
+                MetricPill(
+                    label = stringResource(R.string.logs_snapshot_delta_ul),
+                    value = diff.uploadDeltaMbps?.let { "${if (it >= 0) "+" else ""}${"%.1f".format(Locale.US, it)} Mbps" } ?: "—",
+                    accent = if ((diff.uploadDeltaMbps ?: 0.0) >= 0.0) SignalExcellent else SignalCritical,
+                    modifier = Modifier.weight(1f)
+                )
+                MetricPill(
+                    label = stringResource(R.string.logs_snapshot_delta_score),
+                    value = "${if (diff.scoreDelta >= 0) "+" else ""}${diff.scoreDelta}",
+                    accent = if (diff.scoreDelta >= 0) SignalExcellent else SignalCritical,
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
 
         if (snapshots.isNotEmpty()) {
@@ -140,7 +161,12 @@ fun BaselineSnapshotsCard(viewModel: MainViewModel) {
                         Column(Modifier.weight(1f)) {
                             Text(snap.label, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
                             Text(
-                                text = "Wi-Fi ${snap.wifiRssiDbm ?: "—"} dBm • Cell ${snap.cellRsrpDbm ?: "—"} dBm • Score ${snap.overallScore}",
+                                text = stringResource(
+                                    R.string.logs_snapshot_row_fmt,
+                                    snap.wifiRssiDbm?.toString() ?: "—",
+                                    snap.cellRsrpDbm?.toString() ?: "—",
+                                    snap.overallScore
+                                ),
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -202,7 +228,7 @@ fun HomelabWebhookCard(viewModel: MainViewModel) {
                 text = if (res.success) {
                     stringResource(R.string.logs_webhook_ok, res.httpCode ?: 200)
                 } else {
-                    res.error ?: "Failed"
+                    res.error ?: stringResource(R.string.logs_webhook_failed)
                 },
                 style = MaterialTheme.typography.bodySmall,
                 color = if (res.success) SignalExcellent else SignalFair

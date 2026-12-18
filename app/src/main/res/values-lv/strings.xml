@@ -776,4 +776,45 @@
     <string name="logs_webhook_url_hint">Webhook URL (http://192.168.1.50:8123/api/webhook/…)</string>
     <string name="logs_webhook_send">Nosūtīt datus</string>
     <string name="logs_webhook_ok">Dati veiksmīgi nosūtīti (HTTP %1$d)</string>
+    <string name="logs_webhook_failed">Nosūtīšana neizdevās</string>
+
+    <!-- v3.0 Lokalizācijas papildinājumi -->
+    <string name="priority_critical">KRITISKI</string>
+    <string name="priority_high">AUGSTA</string>
+    <string name="priority_medium">VIDĒJA</string>
+    <string name="priority_tip">PADOMS</string>
+    <string name="wifi_wall_glass">Stikls</string>
+    <string name="wifi_wall_reinf_concrete">Dzelzsbetons</string>
+    <string name="wifi_wall_metal_door">Metāla durvis</string>
+    <string name="wifi_rtt_rssi_fallback">Pieslēgtā AP novērt. attālums (RSSI): ~%1$s m</string>
+    <string name="cell_cong_status_label">Statuss</string>
+    <string name="cell_ntn_reason_none">Nav aktīva mobilā savienojuma</string>
+    <string name="cell_ntn_reason_android">Aktīvs Android NTN ServiceState</string>
+    <string name="cell_ntn_reason_band">3GPP Rel-17 NTN josla (%1$s)</string>
+    <string name="cell_ntn_reason_operator">Satelīta operators (%1$s)</string>
+    <string name="cell_ntn_reason_terrestrial">Zemes tīkls (%1$s)</string>
+    <string name="cell_dualsim_carrier_fallback">Operators</string>
+    <string name="cell_dualsim_no_signal">Nav signāla</string>
+    <string name="cell_dualsim_metrics_fmt">RSRP %1$s dBm • SINR %2$s dB • Prog. %3$s Mbps • Nosl. %4$d%%</string>
+    <string name="tools_stun_nat_open">NAT tips 1 (Atvērta publiskā IP)</string>
+    <string name="tools_stun_nat_full_cone">NAT tips 2 (Full Cone / Vidējs)</string>
+    <string name="tools_stun_nat_restricted">NAT tips 2 (Cone / Vidējs)</string>
+    <string name="tools_stun_nat_symmetric">NAT tips 3 (Stingrs / Simetrisks)</string>
+    <string name="tools_stun_nat_blocked">NAT tips 3 (UDP bloķēts)</string>
+    <string name="tools_stun_server2_fmt">2. serveris (%1$s): %2$s:%3$d (%4$d ms)</string>
+    <string name="tools_dns_audit_answers_fmt">Sist.: %1$s • UDP: %2$s • DoH: %3$s</string>
+    <string name="tools_dns_audit_flags_fmt">DNSSEC AD: %1$s • Bojāts paraksts bloķ.: %2$s</string>
+    <string name="tools_dns_audit_resolver_fmt">Serveris: %1$s</string>
+    <string name="tools_burst_summary_fmt">P50 %1$s ms • P95 %2$s ms • P99 %3$s ms • Zud. %4$s%%</string>
+    <string name="tools_waterfall_transfer">Pārsūt.</string>
+    <string name="tools_waterfall_summary_fmt">HTTP %1$s • %2$s • Kopā %3$s ms • %4$d KB</string>
+    <string name="tools_waterfall_cache_fmt">Kešs: %1$s</string>
+    <string name="tools_bgp_prefix_fmt">Prefikss: %1$s</string>
+    <string name="tools_ipv6_prefix_fmt">Prefikss: %1$s • /64 skaits: %2$s</string>
+    <string name="tools_ipv6_scope_fmt">Apgabals: %1$s</string>
+    <string name="tools_ipv6_range_fmt">Diapazons: %1$s – %2$s</string>
+    <string name="logs_snapshot_row_fmt">Wi-Fi %1$s dBm • Mobilais %2$s dBm • Vērtējums %3$d</string>
+    <string name="logs_snapshot_delta_cell">Δ Mobil.</string>
+    <string name="logs_snapshot_delta_ul">Δ UL</string>
+    <string name="logs_snapshot_delta_score">Δ Punkti</string>
 </resources>

@@ -56,6 +56,8 @@ import com.wicelllog.analyzer.domain.UltraRfAndCalcEngine
 import com.wicelllog.analyzer.monitor.RfMonitorService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -336,6 +338,15 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
     private var encryptedDnsJob: Job? = null
     private var stunJob: Job? = null
     private var waterfallJob: Job? = null
+    private var lowLatBenchJob: Job? = null
+    private var wifiRttJob: Job? = null
+    private var dnsInspectJob: Job? = null
+    private var dnsSecurityJob: Job? = null
+    private var domainEmailJob: Job? = null
+    private var ntpJob: Job? = null
+    private var bgpJob: Job? = null
+    private var dualSimJob: Job? = null
+    private var webhookJob: Job? = null
 
     init {
         startForegroundPolling()
@@ -931,7 +942,8 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
     }
 
     fun runWifiLowLatencyBenchmark() {
-        viewModelScope.launch {
+        lowLatBenchJob?.cancel()
+        lowLatBenchJob = viewModelScope.launch {
             _isRunningLowLatBench.value = true
             try {
                 _lowLatencyBench.value = repository.ultraDiagnostics.benchmarkWifiLowLatencyLock(
@@ -948,7 +960,8 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
     fun isWifiRttSupported(): Boolean = repository.wifiEngine.isWifiRttSupported()
 
     fun runWifiRttRanging() {
-        viewModelScope.launch {
+        wifiRttJob?.cancel()
+        wifiRttJob = viewModelScope.launch {
             _isRangingWifiRtt.value = true
             try {
                 _wifiRttResults.value = repository.wifiEngine.measureWifiRttDistances()
@@ -960,7 +973,8 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
 
     // #50: Full Multi-Record DNS Inspector
     fun inspectDnsRecords(domain: String, type: DnsRecordType, resolverIp: String) {
-        viewModelScope.launch {
+        dnsInspectJob?.cancel()
+        dnsInspectJob = viewModelScope.launch {
             _isInspectingDns.value = true
             try {
                 _dnsInspectResult.value = repository.ultraDiagnostics.queryDnsRecords(
@@ -989,7 +1003,8 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
 
     // #52: DNS Hijacking, DNSSEC & Leak Auditor
     fun runDnsSecurityAudit(domain: String) {
-        viewModelScope.launch {
+        dnsSecurityJob?.cancel()
+        dnsSecurityJob = viewModelScope.launch {
             _isAuditingDnsSecurity.value = true
             try {
                 _dnsSecurityAudit.value = repository.ultraDiagnostics.runDnsSecurityAudit(domain)
@@ -1001,7 +1016,8 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
 
     // #53: Domain & Email Auth Auditor (SPF/DMARC/CAA/MX/DNSSEC)
     fun runDomainEmailAudit(domain: String) {
-        viewModelScope.launch {
+        domainEmailJob?.cancel()
+        domainEmailJob = viewModelScope.launch {
             _isAuditingDomainEmail.value = true
             try {
                 _domainEmailAudit.value = repository.ultraDiagnostics.auditDomainEmailSecurity(domain)
@@ -1017,7 +1033,11 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
         stunJob = viewModelScope.launch {
             _isTestingStun.value = true
             try {
-                _stunNatReport.value = repository.ultraDiagnostics.runStunNatTest(wifiConnection.value.ipAddress)
+                val wifi = wifiConnection.value
+                _stunNatReport.value = repository.ultraDiagnostics.runStunNatTest(
+                    localIpv4 = wifi.ipAddress,
+                    localIpv6 = wifi.ipv6Address
+                )
             } finally {
                 _isTestingStun.value = false
             }
@@ -1060,7 +1080,8 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
 
     // #57: NTP (RFC 5905) Stratum & Clock Drift Analyzer
     fun checkNtpClock(server: String) {
-        viewModelScope.launch {
+        ntpJob?.cancel()
+        ntpJob = viewModelScope.launch {
             _isCheckingNtp.value = true
             try {
                 _ntpResult.value = repository.ultraDiagnostics.queryNtpClock(server)
@@ -1072,7 +1093,8 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
 
     // #58: BGP / ASN Prefix & RPKI ROA Lookup
     fun lookupBgpAsn(ip: String) {
-        viewModelScope.launch {
+        bgpJob?.cancel()
+        bgpJob = viewModelScope.launch {
             _isLookingUpBgp.value = true
             try {
                 val query = ip.trim().ifBlank { publicIpInfo.value?.ip.orEmpty().ifBlank { "1.1.1.1" } }
@@ -1093,14 +1115,19 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
     }
 
     fun calculateTcpBdp(bandwidthMbpsStr: String, rttMsStr: String) {
-        val bw = bandwidthMbpsStr.trim().toDoubleOrNull() ?: return
-        val rtt = rttMsStr.trim().toDoubleOrNull() ?: return
-        _tcpBdpResult.value = UltraRfAndCalcEngine.calculateTcpBdp(bw, rtt)
+        val bw = bandwidthMbpsStr.trim().replace(',', '.').toDoubleOrNull()
+        val rtt = rttMsStr.trim().replace(',', '.').toDoubleOrNull()
+        _tcpBdpResult.value = if (bw != null && rtt != null) {
+            UltraRfAndCalcEngine.calculateTcpBdp(bw, rtt)
+        } else {
+            null
+        }
     }
 
     // #63: Dual-SIM Simultaneous Carrier Comparison
     fun runDualSimComparison() {
-        viewModelScope.launch {
+        dualSimJob?.cancel()
+        dualSimJob = viewModelScope.launch {
             _isComparingSims.value = true
             try {
                 val slots = repository.cellularEngine.readAllSimSlots()
@@ -1136,19 +1163,25 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
             try {
                 runCatching { repository.pollTelemetry(persistToDb = false) }
                 val wifi = wifiConnection.value
-                val bottleneckRes = runCatching {
-                    repository.diagnostics.diagnoseLocalVsWanBottleneck(wifi.gatewayIp)
-                }.getOrNull()
+                val (bottleneckRes, dnsRes, stunRes) = coroutineScope {
+                    val bottleneckJob = async {
+                        runCatching { repository.diagnostics.diagnoseLocalVsWanBottleneck(wifi.gatewayIp) }.getOrNull()
+                    }
+                    val dnsJob = async {
+                        runCatching { repository.ultraDiagnostics.runDnsSecurityAudit("cloudflare.com") }.getOrNull()
+                    }
+                    val stunProbeJob = async {
+                        runCatching {
+                            repository.ultraDiagnostics.runStunNatTest(
+                                localIpv4 = wifi.ipAddress,
+                                localIpv6 = wifi.ipv6Address
+                            )
+                        }.getOrNull()
+                    }
+                    Triple(bottleneckJob.await(), dnsJob.await(), stunProbeJob.await())
+                }
                 if (bottleneckRes != null) _bottleneckResult.value = bottleneckRes
-
-                val dnsRes = runCatching {
-                    repository.ultraDiagnostics.runDnsSecurityAudit("cloudflare.com")
-                }.getOrNull()
                 if (dnsRes != null) _dnsSecurityAudit.value = dnsRes
-
-                val stunRes = runCatching {
-                    repository.ultraDiagnostics.runStunNatTest(wifi.ipAddress)
-                }.getOrNull()
                 if (stunRes != null) _stunNatReport.value = stunRes
 
                 _fullStackAudit.value = UltraRfAndCalcEngine.synthesizeFullStackAudit(
@@ -1187,7 +1220,8 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
     }
 
     fun pushHomelabWebhookSnapshot(webhookUrl: String) {
-        viewModelScope.launch {
+        webhookJob?.cancel()
+        webhookJob = viewModelScope.launch {
             _isPushingWebhook.value = true
             try {
                 val payload = repository.buildHomelabJsonSnapshot()
@@ -1247,6 +1281,15 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
         encryptedDnsJob?.cancel()
         stunJob?.cancel()
         waterfallJob?.cancel()
+        lowLatBenchJob?.cancel()
+        wifiRttJob?.cancel()
+        dnsInspectJob?.cancel()
+        dnsSecurityJob?.cancel()
+        domainEmailJob?.cancel()
+        ntpJob?.cancel()
+        bgpJob?.cancel()
+        dualSimJob?.cancel()
+        webhookJob?.cancel()
         super.onCleared()
     }
 

@@ -32,6 +32,9 @@ import com.wicelllog.analyzer.domain.CellTowerTriangulator
 import com.wicelllog.analyzer.domain.RfEngineeringCalculator
 import com.wicelllog.analyzer.domain.RfFrequencyDecoder
 import com.wicelllog.analyzer.domain.UltraRfAndCalcEngine
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
@@ -242,24 +245,26 @@ class CellularAnalyzerEngine(private val context: Context) {
     /**
      * Feature #63: Reads all active SIM slots simultaneously for side-by-side Dual-SIM comparison.
      */
-    suspend fun readAllSimSlots(): List<SimSlotTelemetry> {
+    suspend fun readAllSimSlots(): List<SimSlotTelemetry> = coroutineScope {
         val count = getActiveSimSlotCount().coerceIn(1, 2)
-        return (0 until count).map { slot ->
-            val readout = readCellular(slot)
-            val serving = readout.servingCell
-            val peakMbps = if (serving != null) {
-                RfEngineeringCalculator.estimateCellularThroughput(serving, readout.neighbors, mimoLayers = 2).estimatedPeakMbps
-            } else {
-                0.0
+        (0 until count).map { slot ->
+            async {
+                val readout = readCellular(slot)
+                val serving = readout.servingCell
+                val peakMbps = if (serving != null) {
+                    RfEngineeringCalculator.estimateCellularThroughput(serving, readout.neighbors, mimoLayers = 2).estimatedPeakMbps
+                } else {
+                    0.0
+                }
+                val congestion = UltraRfAndCalcEngine.estimateCellCongestion(serving, readout.neighbors)
+                SimSlotTelemetry(
+                    slotIndex = slot,
+                    servingCell = serving,
+                    estimatedPeakMbps = peakMbps,
+                    congestion = congestion
+                )
             }
-            val congestion = UltraRfAndCalcEngine.estimateCellCongestion(serving, readout.neighbors)
-            SimSlotTelemetry(
-                slotIndex = slot,
-                servingCell = serving,
-                estimatedPeakMbps = peakMbps,
-                congestion = congestion
-            )
-        }
+        }.awaitAll()
     }
 
     /**

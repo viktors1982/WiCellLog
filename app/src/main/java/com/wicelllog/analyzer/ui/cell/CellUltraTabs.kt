@@ -46,6 +46,7 @@ import com.wicelllog.analyzer.ui.components.MetricPill
 import com.wicelllog.analyzer.ui.components.SectionCard
 import com.wicelllog.analyzer.ui.components.gradeColor
 import com.wicelllog.analyzer.ui.localizedCellCongestionCategory
+import com.wicelllog.analyzer.ui.localizedNtnReason
 import com.wicelllog.analyzer.ui.theme.SignalCritical
 import com.wicelllog.analyzer.ui.theme.SignalExcellent
 import com.wicelllog.analyzer.ui.theme.SignalFair
@@ -89,7 +90,7 @@ fun CellCongestionAndNtnCard(
                 modifier = Modifier.weight(1f)
             )
             MetricPill(
-                label = "Status",
+                label = stringResource(R.string.cell_cong_status_label),
                 value = localizedCellCongestionCategory(cong.category),
                 accent = catColor,
                 modifier = Modifier.weight(1.5f)
@@ -105,11 +106,12 @@ fun CellCongestionAndNtnCard(
                 contentDescription = null,
                 tint = if (ntn.isSatelliteActive) SignalFair else SignalExcellent
             )
+            val reasonText = localizedNtnReason(ntn)
             Text(
                 text = if (ntn.isSatelliteActive) {
-                    "${stringResource(R.string.cell_ntn_satellite)} • ${ntn.reason}"
+                    "${stringResource(R.string.cell_ntn_satellite)} • $reasonText"
                 } else {
-                    "${stringResource(R.string.cell_ntn_terrestrial)} • ${ntn.reason}"
+                    "${stringResource(R.string.cell_ntn_terrestrial)} • $reasonText"
                 },
                 style = MaterialTheme.typography.labelSmall,
                 color = if (ntn.isSatelliteActive) SignalFair else MaterialTheme.colorScheme.onSurfaceVariant
@@ -143,10 +145,10 @@ fun CellOptimizeTab(viewModel: MainViewModel) {
     var clutter by remember { mutableStateOf(OutdoorClutterType.SUBURBAN) }
 
     val hataRes = remember(hataFreq, hataDist, hataHb, hataHm, clutter) {
-        val f = hataFreq.trim().toDoubleOrNull() ?: 1800.0
-        val d = hataDist.trim().toDoubleOrNull() ?: 2.5
-        val hb = hataHb.trim().toDoubleOrNull() ?: 30.0
-        val hm = hataHm.trim().toDoubleOrNull() ?: 1.5
+        val f = hataFreq.trim().replace(',', '.').toDoubleOrNull() ?: 1800.0
+        val d = hataDist.trim().replace(',', '.').toDoubleOrNull() ?: 2.5
+        val hb = hataHb.trim().replace(',', '.').toDoubleOrNull() ?: 30.0
+        val hm = hataHm.trim().replace(',', '.').toDoubleOrNull() ?: 1.5
         UltraRfAndCalcEngine.computeCost231Hata(f, d, hb, hm, clutter)
     }
 
@@ -189,13 +191,21 @@ fun CellOptimizeTab(viewModel: MainViewModel) {
                                 .padding(vertical = 3.dp)
                         ) {
                             Column(Modifier.padding(10.dp)) {
+                                val opText = c?.operatorName?.ifBlank { stringResource(R.string.cell_dualsim_carrier_fallback) }
+                                    ?: stringResource(R.string.cell_dualsim_no_signal)
                                 Text(
-                                    text = "SIM ${slot.slotIndex + 1} • ${c?.operatorName?.ifBlank { "Carrier" } ?: "No Signal"} (${c?.generation?.shortLabel ?: "—"} ${c?.bandInfo?.bandName.orEmpty()})",
+                                    text = "SIM ${slot.slotIndex + 1} • $opText (${c?.generation?.shortLabel ?: "—"} ${c?.bandInfo?.bandName.orEmpty()})",
                                     style = MaterialTheme.typography.titleSmall,
                                     fontWeight = FontWeight.SemiBold
                                 )
                                 Text(
-                                    text = "RSRP ${c?.primarySignalDbm ?: "—"} dBm • SINR ${c?.sinrDb ?: "—"} dB • Est. ${"%.0f".format(Locale.US, slot.estimatedPeakMbps)} Mbps • Load ${slot.congestion.loadPercent}%",
+                                    text = stringResource(
+                                        R.string.cell_dualsim_metrics_fmt,
+                                        c?.primarySignalDbm?.toString() ?: "—",
+                                        c?.sinrDb?.toString() ?: "—",
+                                        "%.0f".format(Locale.US, slot.estimatedPeakMbps),
+                                        slot.congestion.loadPercent
+                                    ),
                                     style = MaterialTheme.typography.labelSmall,
                                     color = WifiCyan
                                 )

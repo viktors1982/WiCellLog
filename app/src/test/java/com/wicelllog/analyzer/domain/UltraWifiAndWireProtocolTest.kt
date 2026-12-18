@@ -123,6 +123,47 @@ class UltraWifiAndWireProtocolTest {
         assertTrue(report.recommendations.any { it.code == WifiAdvisorCode.BAND_6_NON_PSC_CHANNEL && it.detailArg2 == "37" })
     }
 
+    @Test
+    fun wifiOptimizerDoesNotSelfPenalizeCleanRouterOrMisclassifySecurity() {
+        // 1. Clean single router with 0 neighbors must score 100 and NOT recommend changing its own channel
+        val cleanConn = WifiConnectionInfo(
+            isConnected = true,
+            ssid = "CleanHome5G",
+            bssid = "AA:BB:CC:DD:EE:01",
+            rssiDbm = -45,
+            frequencyMhz = 5180,
+            channel = 36,
+            channelWidthMhz = 80,
+            band = WifiBand.BAND_5_GHZ,
+            securityLabel = WifiSecurityLevel.WPA3_SAE.label,
+            qualityScore = 100
+        )
+        val cleanSelfAp = sampleAp(
+            "CleanHome5G", "AA:BB:CC:DD:EE:01", -45, 5180, 36, 80,
+            WifiBand.BAND_5_GHZ, security = WifiSecurityLevel.WPA3_SAE, pmf = true
+        )
+        val cleanPlan = WifiOptimizerEngine.buildWifiOptimizationPlan(cleanConn, listOf(cleanSelfAp))
+        assertEquals("Clean single AP must score 100, recs=${cleanPlan.recommendations}", 100, cleanPlan.score)
+        assertTrue(cleanPlan.recommendations.none { it.code == WifiAdvisorCode.CHANNEL_CHANGE_RECOMMENDED })
+
+        // 2. Missing scan cache + blank securityLabel must NOT emit false-positive CRITICAL Open Wi-Fi warning
+        val noScanConn = cleanConn.copy(securityLabel = "")
+        val noScanPlan = WifiOptimizerEngine.buildWifiOptimizationPlan(noScanConn, emptyList())
+        assertTrue(noScanPlan.recommendations.none { it.code == WifiAdvisorCode.WEAK_ENCRYPTION })
+
+        // 3. Missing scan cache + explicit Open securityLabel MUST flag WEAK_ENCRYPTION
+        val openConn = cleanConn.copy(securityLabel = WifiSecurityLevel.OPEN.label)
+        val openPlan = WifiOptimizerEngine.buildWifiOptimizationPlan(openConn, emptyList())
+        assertTrue(openPlan.recommendations.any { it.code == WifiAdvisorCode.WEAK_ENCRYPTION })
+
+        // 4. Congested AP must NOT treat a same-channel sibling omitting QBSS IE (null) as 0% idle
+        val congConn = cleanConn.copy(rssiDbm = -60)
+        val congSelf = sampleAp("CleanHome5G", "AA:BB:CC:DD:EE:01", -60, 5180, 36, 80, WifiBand.BAND_5_GHZ, qbssUtil = 82)
+        val nullQbssSameCh = sampleAp("CleanHome5G", "AA:BB:CC:DD:EE:02", -62, 5180, 36, 80, WifiBand.BAND_5_GHZ, qbssUtil = null)
+        val stickyRes = WifiOptimizerEngine.analyzeStickyClientAndInterference(congConn, listOf(congSelf, nullQbssSameCh))
+        assertEquals(StickyClientStatus.OPTIMAL, stickyRes.status)
+    }
+
     // ======================== #49: ITU-R P.1238 Multi-Wall Indoor Propagation ========================
 
     @Test
@@ -200,6 +241,41 @@ class UltraWifiAndWireProtocolTest {
         )
         assertEquals(0, weak.score)
         assertEquals(SignalGrade.D, weak.grade)
+
+        // Token-boundary regression: "include:mail-all.example.com +all" must NOT false-positive as HARD_FAIL!
+        val trickySpf = WireProtocolCodec.evaluateDomainEmailAudit(
+            domain = "tricky.test",
+            mxRecords = listOf("10 mx.tricky.test"),
+            txtRecords = listOf("v=spf10 -all", "v=spf1 include:mail-all.example.com +all"),
+            dmarcTxtRecords = listOf("v=DMARC1; p = reject"),
+            caaRecords = emptyList(),
+            dnssecValidated = false
+        )
+        assertEquals("PERMISSIVE", trickySpf.spfStrictness)
+        assertEquals("reject", trickySpf.dmarcPolicy)
+
+        // DNS query validation: reject spaces, support root "."
+        assertNull(WireProtocolCodec.buildDnsQuery("bad domain.com", DnsRecordType.A.qType, 1))
+        assertNotNull(WireProtocolCodec.buildDnsQuery(".", DnsRecordType.NS.qType, 2))
+
+        // Port-53 interception multi-CDN false-positive guard via deterministic 1.1.1.1 canary
+        val engine = UltraNetworkDiagnosticsEngine(NetworkDiagnosticsEngine())
+        assertFalse(
+            "Multi-CDN rotation with clean one.one.one.one canary must NOT flag interception",
+            engine.evaluatePort53Interception(
+                udpIps = setOf("13.107.42.14"),
+                dohIps = setOf("204.79.197.200"),
+                canaryOneOneUdpIps = setOf("1.1.1.1", "1.0.0.1")
+            )
+        )
+        assertTrue(
+            "Spoofed one.one.one.one canary MUST flag port-53 interception",
+            engine.evaluatePort53Interception(
+                udpIps = setOf("10.10.10.53"),
+                dohIps = setOf("104.16.132.229"),
+                canaryOneOneUdpIps = setOf("10.10.10.53")
+            )
+        )
     }
 
     @Test
@@ -212,7 +288,7 @@ class UltraWifiAndWireProtocolTest {
         val port = tcpServer.localPort
         udpServer.close()
         val samePortUdp = runCatching { DatagramSocket(port, InetAddress.getByName("127.0.0.1")) }.getOrNull()
-
+        assertNotNull("Expected UDP bind on loopback port $port", samePortUdp)
         if (samePortUdp != null) {
             val udpThread = Thread {
                 runCatching {
@@ -308,13 +384,56 @@ class UltraWifiAndWireProtocolTest {
             s1.close(); s2.close(); t1.join(500); t2.join(500)
         }
 
-        // Verify Cone & Open Public classifiers
+        // Verify Cone, Open Public (IPv4 + IPv6), IPv6 MAPPED-ADDRESS & mixed-family guard
         val mSame1 = StunEndpointMapping("s1", "203.0.113.42", 40000, 12)
         val mSame2 = StunEndpointMapping("s2", "203.0.113.42", 40000, 14)
         assertEquals(StunNatType.FULL_CONE, WireProtocolCodec.classifyStunNat("192.168.1.50", mSame1, mSame2, true).first)
         assertEquals(StunNatType.RESTRICTED_CONE, WireProtocolCodec.classifyStunNat("192.168.1.50", mSame1, mSame2, false).first)
         assertEquals(StunNatType.OPEN_PUBLIC, WireProtocolCodec.classifyStunNat("203.0.113.42", mSame1, mSame2, false).first)
         assertEquals(StunNatType.UDP_BLOCKED, WireProtocolCodec.classifyStunNat("192.168.1.50", null, null, false).first)
+
+        // Direct IPv6 public reachability & mixed-family (IPv6 vs IPv4) must NOT falsely classify as Symmetric NAT
+        val mV6 = StunEndpointMapping("s1", "2001:db8::42", 40000, 10)
+        assertEquals(
+            StunNatType.OPEN_PUBLIC,
+            WireProtocolCodec.classifyStunNat("192.168.1.50", mV6, null, false, localIpv6 = "2001:0db8::0042").first
+        )
+        assertEquals(
+            StunNatType.RESTRICTED_CONE,
+            WireProtocolCodec.classifyStunNat("192.168.1.50", mV6, mSame2, false).first
+        )
+
+        // RFC 5389 MAPPED-ADDRESS (0x0001) IPv6 decoding
+        val v6Bytes = UltraRfAndCalcEngine.parseIpv6Bytes("2001:db8::cafe")!!
+        val mappedV6Pkt = ByteArray(44)
+        mappedV6Pkt[0] = 0x01; mappedV6Pkt[1] = 0x01 // Binding Success
+        mappedV6Pkt[2] = 0x00; mappedV6Pkt[3] = 24   // 4 hdr + 20 val
+        mappedV6Pkt[4] = 0x21; mappedV6Pkt[5] = 0x12; mappedV6Pkt[6] = 0xA4.toByte(); mappedV6Pkt[7] = 0x42
+        System.arraycopy(txId, 0, mappedV6Pkt, 8, 12)
+        mappedV6Pkt[20] = 0x00; mappedV6Pkt[21] = 0x01 // MAPPED-ADDRESS
+        mappedV6Pkt[22] = 0x00; mappedV6Pkt[23] = 20
+        mappedV6Pkt[25] = 0x02 // IPv6 family
+        mappedV6Pkt[26] = 0x9C.toByte(); mappedV6Pkt[27] = 0x40 // port 40000
+        System.arraycopy(v6Bytes, 0, mappedV6Pkt, 28, 16)
+        val parsedV6 = WireProtocolCodec.parseStunBindingResponse(mappedV6Pkt, mappedV6Pkt.size, txId)
+        assertEquals("2001:db8::cafe" to 40000, parsedV6)
+
+        // Legacy STUN server ignoring CHANGE-REQUEST (replying from same IP:port) must NOT claim FULL_CONE
+        val (sameSrcSock, sameSrcThread) = startMockStun(ipBytes, 45000)
+        val (sameSrcSock2, sameSrcThread2) = startMockStun(ipBytes, 45000)
+        val (fakeFilterSock, fakeFilterThread) = startMockStun(ipBytes, 45000)
+        try {
+            val engine = UltraNetworkDiagnosticsEngine(NetworkDiagnosticsEngine())
+            val coneReport = engine.runStunNatTest(
+                localIpv4 = "192.168.1.50",
+                servers = listOf("127.0.0.1" to sameSrcSock.localPort, "127.0.0.1" to sameSrcSock2.localPort),
+                filteringServer = "127.0.0.1" to fakeFilterSock.localPort
+            )
+            assertEquals(StunNatType.RESTRICTED_CONE, coneReport.natType)
+        } finally {
+            sameSrcSock.close(); sameSrcSock2.close(); fakeFilterSock.close()
+            sameSrcThread.join(500); sameSrcThread2.join(500); fakeFilterThread.join(500)
+        }
     }
 
     // ======================== #57: NTPv4 (RFC 5905) Codec & Loopback Test ========================
@@ -340,6 +459,14 @@ class UltraWifiAndWireProtocolTest {
         assertTrue("Expected ~+250 ms offset, got ${res.offsetMs}", abs(res.offsetMs - 250.0) < 2.0)
         assertTrue("Expected ~40 ms delay, got ${res.roundTripDelayMs}", abs(res.roundTripDelayMs - 40.0) < 2.0)
         assertFalse(res.isDriftWarning)
+
+        // RFC 5905 unsynchronized guards: LI=3 alarm, Stratum=16, or zero transmit timestamp must error
+        val unsyncLeap = pkt.copyOf().apply { this[0] = 0xE4.toByte() } // LI=3, VN=4, Mode=4
+        assertNotNull(WireProtocolCodec.parseNtpResponse("bad.ntp", unsyncLeap, 48, t1, t4).error)
+        val unsyncStratum = pkt.copyOf().apply { this[1] = 16 }
+        assertNotNull(WireProtocolCodec.parseNtpResponse("bad.ntp", unsyncStratum, 48, t1, t4).error)
+        val zeroTx = pkt.copyOf().apply { for (i in 40..47) this[i] = 0 }
+        assertNotNull(WireProtocolCodec.parseNtpResponse("bad.ntp", zeroTx, 48, t1, t4).error)
 
         // Loopback UDP NTP server smoke test
         val serverSock = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
@@ -435,6 +562,91 @@ class UltraWifiAndWireProtocolTest {
         } finally {
             httpServer.close()
             t.join(500)
+        }
+    }
+
+    @Test
+    fun httpWaterfallCompletesImmediatelyOnKeepAliveContentLengthChunkedAndMultipleAltSvcHeaders() = runBlocking {
+        val srv = ServerSocket(0, 5, InetAddress.getByName("127.0.0.1"))
+        val port = srv.localPort
+        val worker = Thread {
+            repeat(2) { idx ->
+                runCatching {
+                    srv.soTimeout = 5000
+                    val accepted = srv.accept()
+                    Thread {
+                        runCatching {
+                            accepted.use { sock ->
+                                val reader = sock.getInputStream().bufferedReader()
+                                while (true) {
+                                    val line = reader.readLine() ?: break
+                                    if (line.isEmpty()) break
+                                }
+                                val resp = if (idx == 0) {
+                                    // Keep-alive server that DOES NOT close socket after sending Content-Length body + duplicate Alt-Svc
+                                    "HTTP/1.1 200 OK\r\n" +
+                                        "Connection: keep-alive\r\n" +
+                                        "Alt-Svc: h3=\":443\"; ma=86400\r\n" +
+                                        "Alt-Svc: h2=\":443\"; ma=86400\r\n" +
+                                        "Content-Length: 11\r\n\r\n" +
+                                        "keepaliveOK"
+                                } else {
+                                    // Chunked server that also keeps socket open after terminal 0\r\n\r\n
+                                    "HTTP/1.1 200 OK\r\n" +
+                                        "Connection: keep-alive\r\n" +
+                                        "Transfer-Encoding: chunked\r\n\r\n" +
+                                        "5\r\nhello\r\n0\r\n\r\n"
+                                }
+                                sock.getOutputStream().write(resp.toByteArray(Charsets.US_ASCII))
+                                sock.getOutputStream().flush()
+                                // Deliberately keep socket open to prove client does NOT stall until 6s soTimeout!
+                                Thread.sleep(3000)
+                            }
+                        }
+                    }.apply { isDaemon = true; start() }
+                }
+            }
+        }.apply { isDaemon = true; start() }
+
+        try {
+            val engine = UltraNetworkDiagnosticsEngine(NetworkDiagnosticsEngine())
+            val t0 = System.currentTimeMillis()
+            val wf1 = engine.measureHttpWaterfall("http://127.0.0.1:$port/keepalive")
+            val elapsed1 = System.currentTimeMillis() - t0
+            assertNull("Keep-alive Content-Length must not fail: ${wf1.error}", wf1.error)
+            assertEquals(200, wf1.statusCode)
+            assertTrue("Duplicate Alt-Svc headers must preserve h3", wf1.supportsHttp3AltSvc)
+            assertTrue("Must finish immediately without waiting for keep-alive timeout (${elapsed1}ms)", elapsed1 < 2000L)
+
+            val t1 = System.currentTimeMillis()
+            val wf2 = engine.measureHttpWaterfall("http://127.0.0.1:$port/chunked")
+            val elapsed2 = System.currentTimeMillis() - t1
+            assertNull("Chunked keep-alive must not fail: ${wf2.error}", wf2.error)
+            assertEquals(200, wf2.statusCode)
+            assertTrue("Chunked transfer must finish immediately (${elapsed2}ms)", elapsed2 < 2000L)
+
+            // HTTPS waterfall against a non-TLS endpoint must cleanly fail & close rawSocket without hanging
+            val badTlsSrv = ServerSocket(0, 2, InetAddress.getByName("127.0.0.1"))
+            val badTlsThread = Thread {
+                runCatching {
+                    badTlsSrv.soTimeout = 2000
+                    badTlsSrv.accept().use { s ->
+                        s.getOutputStream().write("NOT-TLS-GARBAGE\r\n".toByteArray(Charsets.US_ASCII))
+                        s.getOutputStream().flush()
+                    }
+                }
+            }.apply { isDaemon = true; start() }
+            try {
+                val wfBadTls = engine.measureHttpWaterfall("https://127.0.0.1:${badTlsSrv.localPort}/")
+                assertNotNull("TLS handshake failure must return an error cleanly", wfBadTls.error)
+            } finally {
+                badTlsSrv.close()
+                badTlsThread.join(500)
+            }
+        } finally {
+            srv.close()
+            worker.interrupt()
+            worker.join(500)
         }
     }
 

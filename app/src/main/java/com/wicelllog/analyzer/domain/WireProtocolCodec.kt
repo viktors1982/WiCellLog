@@ -78,15 +78,24 @@ object WireProtocolCodec {
         qClass: Int = 1, // IN = 1, CH (CHAOS) = 3
         enableDnssecEdns0: Boolean = true
     ): ByteArray? {
-        val trimmed = domain.trim().trimEnd('.')
-        if (trimmed.isEmpty()) return null
-        val ascii = runCatching { IDN.toASCII(trimmed, IDN.ALLOW_UNASSIGNED) }.getOrNull() ?: return null
-        val labels = ascii.split(".")
-        if (labels.isEmpty() || labels.any { it.isEmpty() }) return null
-        val encodedLabels = labels.map { it.toByteArray(Charsets.US_ASCII) }
-        if (encodedLabels.any { it.size !in 1..63 }) return null
-        val wireLen = encodedLabels.sumOf { 1 + it.size } + 1
-        if (wireLen > 255) return null
+        val rawTrimmed = domain.trim()
+        if (rawTrimmed.isEmpty() || rawTrimmed.any { it.isWhitespace() || it.code < 0x20 || it.code == 0x7F }) {
+            return null
+        }
+        val encodedLabels: List<ByteArray> = if (rawTrimmed == ".") {
+            emptyList()
+        } else {
+            val trimmed = rawTrimmed.trimEnd('.')
+            if (trimmed.isEmpty()) return null
+            val ascii = runCatching { IDN.toASCII(trimmed, IDN.ALLOW_UNASSIGNED) }.getOrNull() ?: return null
+            val labels = ascii.split(".")
+            if (labels.isEmpty() || labels.any { it.isEmpty() }) return null
+            val bytes = labels.map { it.toByteArray(Charsets.US_ASCII) }
+            if (bytes.any { it.size !in 1..63 }) return null
+            val wireLen = bytes.sumOf { 1 + it.size } + 1
+            if (wireLen > 255) return null
+            bytes
+        }
 
         val baos = ByteArrayOutputStream()
         val dos = DataOutputStream(baos)
@@ -317,17 +326,19 @@ object WireProtocolCodec {
         caaRecords: List<String>,
         dnssecValidated: Boolean
     ): DomainEmailAuditResult {
-        val spf = txtRecords.firstOrNull { it.trim().startsWith("v=spf1", ignoreCase = true) }?.trim()
+        val spfPrefixRegex = Regex("""^v=spf1(?:\s|$)""", RegexOption.IGNORE_CASE)
+        val spf = txtRecords.firstOrNull { spfPrefixRegex.containsMatchIn(it.trim()) }?.trim()
         val spfStrictness = when {
             spf == null -> "MISSING"
-            spf.contains("-all", ignoreCase = true) -> "HARD_FAIL"
-            spf.contains("~all", ignoreCase = true) -> "SOFT_FAIL"
+            Regex("""(?:^|\s)-all(?:\s|$)""", RegexOption.IGNORE_CASE).containsMatchIn(spf) -> "HARD_FAIL"
+            Regex("""(?:^|\s)~all(?:\s|$)""", RegexOption.IGNORE_CASE).containsMatchIn(spf) -> "SOFT_FAIL"
             else -> "PERMISSIVE"
         }
 
-        val dmarc = dmarcTxtRecords.firstOrNull { it.trim().startsWith("v=DMARC1", ignoreCase = true) }?.trim()
+        val dmarcPrefixRegex = Regex("""^v=DMARC1(?:\s*;|$)""", RegexOption.IGNORE_CASE)
+        val dmarc = dmarcTxtRecords.firstOrNull { dmarcPrefixRegex.containsMatchIn(it.trim()) }?.trim()
         val dmarcPolicy = if (dmarc != null) {
-            Regex("""(?:^|;\s*)p=([a-zA-Z]+)""", RegexOption.IGNORE_CASE)
+            Regex("""(?:^|;\s*)p\s*=\s*([a-zA-Z]+)""", RegexOption.IGNORE_CASE)
                 .find(dmarc)?.groupValues?.get(1)?.lowercase(Locale.US) ?: "none"
         } else {
             "MISSING"
@@ -462,11 +473,13 @@ object WireProtocolCodec {
                     val ip = readBe32(data, valPos + 4)
                     val ipStr = "${(ip ushr 24) and 0xFF}.${(ip ushr 16) and 0xFF}.${(ip ushr 8) and 0xFF}.${ip and 0xFF}"
                     fallbackMapped = ipStr to port
+                } else if (family == 0x02 && attrLen >= 20) {
+                    fallbackMapped = UltraRfAndCalcEngine.formatIpv6Canonical(data, valPos + 4) to port
                 }
             }
 
             // STUN attributes are padded to 4-byte boundaries
-            val paddedLen = (attrLen + 3) and 0xFFFC
+            val paddedLen = (attrLen + 3) and 3.inv()
             pos = valPos + paddedLen
         }
         return fallbackMapped
@@ -474,23 +487,41 @@ object WireProtocolCodec {
 
     /**
      * Classifies RFC 5780 NAT mapping & gaming NAT type from two independent STUN server replies
-     * probed via the exact same local UDP socket.
+     * probed via the exact same local UDP socket. Supports both IPv4 and IPv6 mappings without
+     * misclassifying mixed-family or direct IPv6 links as Symmetric NAT.
      */
     fun classifyStunNat(
         localIpv4: String,
         mapping1: StunEndpointMapping?,
         mapping2: StunEndpointMapping?,
-        openFilteringReply: Boolean = false
+        openFilteringReply: Boolean = false,
+        localIpv6: String = ""
     ): Pair<StunNatType, String> {
         if (mapping1 == null && mapping2 == null) {
             return StunNatType.UDP_BLOCKED to "NAT Type 3 (UDP Blocked)"
         }
         val m1 = mapping1 ?: mapping2!!
-        if (localIpv4.isNotBlank() && m1.mappedIp == localIpv4) {
+        val normLocalV4 = localIpv4.trim()
+        val normLocalV6 = localIpv6.trim().substringBefore("%").let { raw ->
+            if (raw.contains(":")) {
+                UltraRfAndCalcEngine.parseIpv6Bytes(raw)?.let { UltraRfAndCalcEngine.formatIpv6Canonical(it) } ?: raw
+            } else {
+                ""
+            }
+        }
+        val m1IsV6 = m1.mappedIp.contains(":")
+        if ((!m1IsV6 && normLocalV4.isNotBlank() && m1.mappedIp == normLocalV4) ||
+            (m1IsV6 && normLocalV6.isNotBlank() && m1.mappedIp.equals(normLocalV6, ignoreCase = true))
+        ) {
             return StunNatType.OPEN_PUBLIC to "NAT Type 1 (Open)"
         }
         if (mapping1 != null && mapping2 != null) {
-            val sameMapping = mapping1.mappedIp == mapping2.mappedIp && mapping1.mappedPort == mapping2.mappedPort
+            val sameFamily = mapping1.mappedIp.contains(":") == mapping2.mappedIp.contains(":")
+            if (!sameFamily) {
+                return StunNatType.RESTRICTED_CONE to "NAT Type 2 (Cone / Moderate)"
+            }
+            val sameMapping = mapping1.mappedIp.equals(mapping2.mappedIp, ignoreCase = true) &&
+                mapping1.mappedPort == mapping2.mappedPort
             if (!sameMapping) {
                 return StunNatType.SYMMETRIC_NAT to "NAT Type 3 (Strict / Symmetric)"
             }
@@ -543,6 +574,15 @@ object WireProtocolCodec {
         val stratum = data[1].toInt() and 0xFF
         if (stratum == 0) {
             return NtpClockResult(server = server, error = "NTP Kiss-o'-Death (Stratum 0)")
+        }
+        if (leap == 3 || stratum >= 16) {
+            return NtpClockResult(server = server, stratum = stratum, leapIndicator = leap, error = "NTP server unsynchronized (LI=$leap, Stratum=$stratum)")
+        }
+        // RFC 5905: Transmit timestamp (bytes 40..47) must be non-zero for a valid server reply
+        val txSec = readBe32Unsigned(data, 40)
+        val txFrac = readBe32Unsigned(data, 44)
+        if (txSec == 0L && txFrac == 0L) {
+            return NtpClockResult(server = server, stratum = stratum, leapIndicator = leap, error = "NTP response has zero transmit timestamp")
         }
 
         // Root dispersion (bytes 8..11): 16-bit integer seconds + 16-bit fraction
