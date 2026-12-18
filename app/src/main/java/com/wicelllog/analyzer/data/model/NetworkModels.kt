@@ -123,11 +123,20 @@ data class ChannelScore(
     val recommended: Boolean
 )
 
+enum class RogueApFindingType {
+    MIXED_ENCRYPTION,
+    MULTIPLE_VENDORS,
+    DEPRECATED_WEP,
+    GENERIC
+}
+
 data class RogueApFinding(
     val ssid: String,
     val reason: String,
     val severity: String, // HIGH, MEDIUM, LOW
-    val affectedBssids: List<String>
+    val affectedBssids: List<String>,
+    val type: RogueApFindingType = RogueApFindingType.GENERIC,
+    val vendors: List<String> = emptyList()
 )
 
 data class MeshGroup(
@@ -324,13 +333,23 @@ data class DnsBenchmarkResult(
     val success: Boolean
 )
 
+enum class BottleneckStatus {
+    NO_WIFI_GATEWAY,
+    GATEWAY_UNREACHABLE,
+    WAN_DOWN,
+    HIGH_LOCAL_WIFI_LATENCY,
+    SLOW_WAN_BACKHAUL,
+    HEALTHY
+}
+
 data class BottleneckResult(
     val gatewayIp: String,
     val gatewayAvgMs: Double?,
     val wanTarget: String,
     val wanAvgMs: Double?,
     val verdict: String,
-    val isLocalBottleneck: Boolean
+    val isLocalBottleneck: Boolean,
+    val status: BottleneckStatus = BottleneckStatus.HEALTHY
 )
 
 data class CidrInfo(

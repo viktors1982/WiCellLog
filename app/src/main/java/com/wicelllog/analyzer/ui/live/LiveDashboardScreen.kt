@@ -42,10 +42,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wicelllog.analyzer.R
 import com.wicelllog.analyzer.ui.MainViewModel
+import com.wicelllog.analyzer.ui.localizedBottleneckVerdict
+import com.wicelllog.analyzer.ui.localizedCellSource
 import com.wicelllog.analyzer.ui.components.DualSignalWaveformChart
 import com.wicelllog.analyzer.ui.components.GradeBadge
 import com.wicelllog.analyzer.ui.components.MetricPill
@@ -142,7 +145,8 @@ fun LiveDashboardScreen(
                     Text(
                         if (isLogging) stringResource(R.string.live_drive_test_stop)
                         else stringResource(R.string.live_drive_test_start),
-                        maxLines = 1
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -163,7 +167,9 @@ fun LiveDashboardScreen(
                     Spacer(Modifier.width(4.dp))
                     Text(
                         if (settings.floatingHudEnabled) stringResource(R.string.live_hud_on)
-                        else stringResource(R.string.live_hud_off)
+                        else stringResource(R.string.live_hud_off),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
 
@@ -222,7 +228,7 @@ fun LiveDashboardScreen(
                             modifier = Modifier.weight(1f)
                         )
                         MetricPill(
-                            label = "IP / GW",
+                            label = stringResource(R.string.metric_ip_gw),
                             value = wifi.ipAddress.ifBlank { "—" },
                             accent = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.weight(1f)
@@ -295,7 +301,7 @@ fun LiveDashboardScreen(
                             modifier = Modifier.weight(1f)
                         )
                         MetricPill(
-                            label = if (c.enbId != null) "eNB / Sec" else "Cell ID",
+                            label = if (c.enbId != null) stringResource(R.string.metric_enb_sec) else stringResource(R.string.metric_cell_id),
                             value = if (c.enbId != null) "${c.enbId} / ${c.sectorId}" else "${c.ci}",
                             accent = SignalExcellent,
                             modifier = Modifier.weight(1f)
@@ -305,6 +311,7 @@ fun LiveDashboardScreen(
                     val towerDistStr = bearing?.let {
                         stringResource(R.string.live_tower_dist_fmt, it.distanceMeters.toInt(), it.cardinalDirection)
                     }
+                    val towerSourceLabel = towerLoc?.let { localizedCellSource(it.source) }
                     val towerSummary = buildString {
                         if (c.estimatedTaDistanceMeters != null) {
                             append("TA ~${c.estimatedTaDistanceMeters.toInt()} m")
@@ -313,9 +320,9 @@ fun LiveDashboardScreen(
                             if (isNotEmpty()) append(" • ")
                             append(towerDistStr)
                         }
-                        if (towerLoc != null) {
+                        if (towerSourceLabel != null) {
                             if (isNotEmpty()) append(" • ")
-                            append(towerLoc!!.source.label)
+                            append(towerSourceLabel)
                         }
                     }
                     if (towerSummary.isNotBlank()) {
@@ -379,7 +386,7 @@ fun LiveDashboardScreen(
                 bottleneck?.let { res ->
                     Spacer(Modifier.height(8.dp))
                     Text(
-                        text = res.verdict,
+                        text = localizedBottleneckVerdict(res),
                         style = MaterialTheme.typography.bodySmall,
                         color = if (res.isLocalBottleneck) SignalFair else SignalExcellent
                     )

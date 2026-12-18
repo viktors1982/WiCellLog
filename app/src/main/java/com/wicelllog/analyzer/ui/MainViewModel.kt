@@ -7,6 +7,7 @@ import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.wicelllog.analyzer.R
 import com.wicelllog.analyzer.data.model.AppThemeMode
 import com.wicelllog.analyzer.data.model.BottleneckResult
 import com.wicelllog.analyzer.data.model.CidrInfo
@@ -123,8 +124,8 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
     private val _publicIpInfo = MutableStateFlow<PublicIpInfo?>(null)
     val publicIpInfo: StateFlow<PublicIpInfo?> = _publicIpInfo.asStateFlow()
 
-    private val _statusBanner = MutableStateFlow<String?>(null)
-    val statusBanner: StateFlow<String?> = _statusBanner.asStateFlow()
+    private val _statusBanner = MutableStateFlow<UiMessage?>(null)
+    val statusBanner: StateFlow<UiMessage?> = _statusBanner.asStateFlow()
 
     private var foregroundPollJob: Job? = null
     private var lanScanJob: Job? = null
@@ -158,7 +159,9 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
     fun triggerWifiScan() {
         viewModelScope.launch {
             val ok = repository.triggerWifiScan()
-            _statusBanner.value = if (ok) "Wi-Fi scan triggered" else "Android scan throttle active — showing cached scan results"
+            _statusBanner.value = UiMessage.Text(
+                if (ok) R.string.banner_wifi_scan_triggered else R.string.banner_wifi_scan_throttled
+            )
         }
     }
 
@@ -169,19 +172,19 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
 
     fun locateServingTowerNow() {
         viewModelScope.launch {
-            _statusBanner.value = "Resolving serving cell tower…"
+            _statusBanner.value = UiMessage.Text(R.string.banner_tower_resolving)
             val loc = repository.forceResolveServingTower()
             _statusBanner.value = if (loc != null) {
-                "Tower located via ${loc.source.label} (${"%.5f".format(Locale.US, loc.latitude)}, ${"%.5f".format(Locale.US, loc.longitude)})"
+                UiMessage.TowerLocated(loc.source, loc.latitude, loc.longitude)
             } else {
-                "Tower not found yet — enable BeaconDB, import OpenCelliD CSV, or move to triangulate"
+                UiMessage.Text(R.string.banner_tower_not_found)
             }
         }
     }
 
     fun importOpenCellIdCsvUri(context: Context, uri: Uri) {
         viewModelScope.launch {
-            _statusBanner.value = "Importing OpenCelliD CSV…"
+            _statusBanner.value = UiMessage.Text(R.string.banner_csv_importing)
             val count = runCatching {
                 withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)?.use { stream ->
@@ -189,18 +192,18 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
                     } ?: 0
                 }
             }.getOrElse { ex ->
-                _statusBanner.value = "Import failed: ${ex.message}"
+                _statusBanner.value = UiMessage.Text(R.string.banner_csv_import_failed, listOf(ex.message.orEmpty()))
                 return@launch
             }
-            _statusBanner.value = "Imported $count cell towers into local offline DB"
+            _statusBanner.value = UiMessage.Plural(R.plurals.banner_csv_imported, count)
         }
     }
 
     fun importOpenCellIdCsv(stream: InputStream) {
         viewModelScope.launch {
-            _statusBanner.value = "Importing OpenCelliD CSV…"
+            _statusBanner.value = UiMessage.Text(R.string.banner_csv_importing)
             val count = runCatching { repository.importOpenCellIdCsv(stream) }.getOrDefault(0)
-            _statusBanner.value = "Imported $count cell towers into local offline DB"
+            _statusBanner.value = UiMessage.Plural(R.plurals.banner_csv_imported, count)
         }
     }
 
@@ -245,7 +248,7 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
             }
             _lanHosts.value = hosts
             _isLanScanning.value = false
-            _statusBanner.value = "Found ${hosts.size} active LAN hosts"
+            _statusBanner.value = UiMessage.Plural(R.plurals.banner_lan_hosts_found, hosts.size)
         }
     }
 
@@ -269,7 +272,7 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
             (preset ?: PortScanPreset.TOP_COMMON).ports
         }
         if (ports.isEmpty()) {
-            _statusBanner.value = "No valid ports specified"
+            _statusBanner.value = UiMessage.Text(R.string.banner_ports_invalid)
             return
         }
         portScanJob = viewModelScope.launch {
@@ -281,7 +284,11 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
             }
             _portResults.value = results
             _isPortScanning.value = false
-            _statusBanner.value = "Port scan on $cleanTarget finished: ${results.size} open"
+            _statusBanner.value = UiMessage.Plural(
+                R.plurals.banner_port_scan_done,
+                results.size,
+                listOf(cleanTarget, results.size)
+            )
         }
     }
 
@@ -297,7 +304,7 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
             val found = repository.lanScanner.discoverLocalServices(4_000L)
             _discoveredServices.value = found
             _isDiscoveringServices.value = false
-            _statusBanner.value = "Discovered ${found.size} mDNS / UPnP services"
+            _statusBanner.value = UiMessage.Plural(R.plurals.banner_services_found, found.size)
         }
     }
 
@@ -348,9 +355,9 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
             val ok = repository.diagnostics.sendWakeOnLan(mac, broadcastIp, port)
             if (ok) {
                 repository.saveWolTarget(name, mac, broadcastIp, port)
-                _statusBanner.value = "Magic Packet sent to $mac"
+                _statusBanner.value = UiMessage.Text(R.string.banner_wol_sent, listOf(mac))
             } else {
-                _statusBanner.value = "Invalid MAC address or broadcast failed"
+                _statusBanner.value = UiMessage.Text(R.string.banner_wol_failed)
             }
         }
     }
@@ -387,9 +394,11 @@ class MainViewModel(val repository: WiCellRepository) : ViewModel() {
                     putExtra(Intent.EXTRA_STREAM, uri)
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
-                context.startActivity(Intent.createChooser(share, "Share WiCellLog ($format)"))
+                context.startActivity(
+                    Intent.createChooser(share, context.getString(R.string.logs_share_chooser, format.uppercase(Locale.US)))
+                )
             }.onFailure {
-                _statusBanner.value = "Export failed: ${it.message}"
+                _statusBanner.value = UiMessage.Text(R.string.banner_export_failed, listOf(it.message.orEmpty()))
             }
         }
     }

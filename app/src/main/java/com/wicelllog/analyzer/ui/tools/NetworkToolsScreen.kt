@@ -50,11 +50,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wicelllog.analyzer.R
 import com.wicelllog.analyzer.data.model.PortScanPreset
 import com.wicelllog.analyzer.ui.MainViewModel
+import com.wicelllog.analyzer.ui.localizedDeviceType
 import com.wicelllog.analyzer.ui.components.GradeBadge
 import com.wicelllog.analyzer.ui.components.MetricPill
 import com.wicelllog.analyzer.ui.components.PingSparklineChart
@@ -130,7 +132,7 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                 Tab(
                     selected = selectedTab == idx,
                     onClick = { selectedTab = idx },
-                    text = { Text(label, maxLines = 1) }
+                    text = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 )
             }
         }
@@ -216,9 +218,10 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                                         style = MaterialTheme.typography.titleSmall,
                                         fontWeight = FontWeight.SemiBold
                                     )
+                                    val localizedType = localizedDeviceType(host.deviceType)
                                     Text(
                                         text = buildString {
-                                            append(host.deviceType)
+                                            append(localizedType)
                                             if (host.vendor.isNotBlank()) append(" • ${host.vendor}")
                                             if (host.macAddress.isNotBlank()) append(" • ${host.macAddress}")
                                         },
@@ -282,7 +285,7 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                                             selectedPreset = preset
                                             customPorts = ""
                                         },
-                                        label = { Text(presetLabel, maxLines = 1) }
+                                        label = { Text(presetLabel, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                                     )
                                 }
                             }
@@ -476,11 +479,25 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                                 enabled = !isBenchmarkingDns,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(if (isBenchmarkingDns) "…" else stringResource(R.string.tools_dns_race), maxLines = 1)
+                                Text(
+                                    if (isBenchmarkingDns) "…" else stringResource(R.string.tools_dns_race),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
                             }
                             if (dnsResults.isNotEmpty()) {
                                 Spacer(Modifier.height(10.dp))
                                 dnsResults.forEachIndexed { idx, res ->
+                                    val displayName = if (res.resolverName == "System DNS") {
+                                        stringResource(R.string.tools_dns_system)
+                                    } else {
+                                        res.resolverName
+                                    }
+                                    val displayIp = if (res.resolverIp == "Auto") {
+                                        stringResource(R.string.tools_dns_auto)
+                                    } else {
+                                        res.resolverIp
+                                    }
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -489,7 +506,7 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                                     ) {
                                         Column(Modifier.weight(1f)) {
                                             Text(
-                                                text = "${idx + 1}. ${res.resolverName} (${res.resolverIp})",
+                                                text = "${idx + 1}. $displayName ($displayIp)",
                                                 style = MaterialTheme.typography.titleSmall
                                             )
                                             Text(
@@ -499,7 +516,7 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                                             )
                                         }
                                         Text(
-                                            text = res.latencyMs?.let { "$it ms" } ?: "ERR",
+                                            text = res.latencyMs?.let { "$it ms" } ?: stringResource(R.string.tools_dns_err),
                                             style = MaterialTheme.typography.titleSmall,
                                             color = if (res.success) SignalExcellent else SignalCritical,
                                             fontWeight = FontWeight.Bold
@@ -595,7 +612,7 @@ fun NetworkToolsScreen(viewModel: MainViewModel) {
                                 onClick = { viewModel.calculateCidr(cidrInput) },
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text(stringResource(R.string.tools_cidr_calc), maxLines = 1)
+                                Text(stringResource(R.string.tools_cidr_calc), maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             cidrInfo?.let { c ->
                                 Spacer(Modifier.height(8.dp))

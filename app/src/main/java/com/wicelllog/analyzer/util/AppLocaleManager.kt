@@ -76,7 +76,13 @@ object AppLocaleManager {
         val savedTag = base.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
             .getString(KEY_LANGUAGE_TAG, "")
         val language = AppLanguage.fromLanguageTag(savedTag)
-        if (language == AppLanguage.SYSTEM) return base
+        if (language == AppLanguage.SYSTEM) {
+            val systemLocales = base.resources.configuration.locales
+            if (!systemLocales.isEmpty) {
+                Locale.setDefault(systemLocales[0])
+            }
+            return base
+        }
         val locale = Locale.forLanguageTag(language.tag)
         Locale.setDefault(locale)
         val config = Configuration(base.resources.configuration)
@@ -84,6 +90,8 @@ object AppLocaleManager {
         config.setLocales(LocaleList(locale))
         return base.createConfigurationContext(config)
     }
+
+    fun localizedContext(context: Context): Context = wrapContext(context)
 
     private fun findActivity(context: Context): Activity? {
         var current: Context? = context

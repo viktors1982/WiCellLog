@@ -55,12 +55,13 @@ class CellularAnalyzerEngine(private val context: Context) {
 
     private val displayOverridesBySubId = ConcurrentHashMap<Int, Int>()
 
-    private val displayRegistry: DisplayInfoRegistry? =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            DisplayInfoRegistry(callbackExecutor, displayOverridesBySubId)
-        } else {
-            null
-        }
+    private val displayRegistry: DisplayInfoRegistry? = when {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
+            Api31DisplayInfoRegistry(callbackExecutor, displayOverridesBySubId)
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ->
+            Api30DisplayInfoRegistry(callbackExecutor, displayOverridesBySubId)
+        else -> null
+    }
 
     fun hasPermissions(): Boolean {
         val loc = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) ==
@@ -73,66 +74,113 @@ class CellularAnalyzerEngine(private val context: Context) {
             PackageManager.PERMISSION_GRANTED
 
     /**
-     * Registers one TelephonyCallback.DisplayInfoListener per active SIM subscription (API 31+)
-     * so Dual-SIM slots maintain completely independent 5G NSA display override states.
-     * Safe to invoke repeatedly on permission grant, Activity resume, or SIM hot-swap.
+     * Registers one DisplayInfo listener per active SIM subscription (API 31+ TelephonyCallback,
+     * API 30 PhoneStateListener) so Dual-SIM slots maintain completely independent 5G NSA display
+     * override states. Safe to invoke repeatedly on permission grant, Activity resume, or SIM hot-swap.
      */
     @SuppressLint("MissingPermission")
     fun startDisplayInfoListener() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
-        if (!hasPhoneStatePermission()) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        if (!hasPhoneStatePermission()) {
+            stopDisplayInfoListeners()
+            return
+        }
         val tm = baseTelephony ?: return
         val registry = displayRegistry ?: return
-        val activeSubIds = runCatching {
-            subscriptionManager?.activeSubscriptionInfoList?.map { it.subscriptionId }
-        }.getOrNull().orEmpty()
+        val activeSubIds = readActiveSubscriptions().map { it.subscriptionId }
         registry.syncSubscriptions(tm, activeSubIds)
     }
 
     fun stopDisplayInfoListeners() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            displayRegistry?.clearAll()
-        } else {
-            displayOverridesBySubId.clear()
-        }
+        displayRegistry?.clearAll()
+        displayOverridesBySubId.clear()
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun readActiveSubscriptions(): List<SimSubDescriptor> {
+        if (!hasPhoneStatePermission()) return emptyList()
+        return runCatching {
+            subscriptionManager?.activeSubscriptionInfoList.orEmpty().mapNotNull { info ->
+                if (info.subscriptionId == DEFAULT_SUB_ID) return@mapNotNull null
+                val mcc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    info.mccString?.toIntOrNull()
+                } else {
+                    @Suppress("DEPRECATION")
+                    info.mcc.takeIf { it in 100..999 }
+                }
+                val mnc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    info.mncString?.toIntOrNull()
+                } else {
+                    @Suppress("DEPRECATION")
+                    info.mnc.takeIf { it in 0..999 }
+                }
+                SimSubDescriptor(
+                    subscriptionId = info.subscriptionId,
+                    simSlotIndex = info.simSlotIndex,
+                    mcc = mcc,
+                    mnc = mnc
+                )
+            }
+        }.getOrDefault(emptyList())
     }
 
     @SuppressLint("MissingPermission")
     fun getActiveSimSlotCount(): Int {
         if (!hasPhoneStatePermission()) return 1
-        return runCatching {
-            subscriptionManager?.activeSubscriptionInfoList?.size?.coerceAtLeast(1) ?: 1
-        }.getOrDefault(1)
+        return readActiveSubscriptions().size.coerceAtLeast(1)
     }
 
+    private data class ResolvedSlot(
+        val telephony: TelephonyManager,
+        val subId: Int,
+        val expectedMcc: Int?,
+        val expectedMnc: Int?
+    )
+
     @SuppressLint("MissingPermission")
-    private fun resolveSlotTelephony(slotIndex: Int): Pair<TelephonyManager, Int>? {
+    private fun resolveSlotTelephony(slotIndex: Int, activeSubs: List<SimSubDescriptor>): ResolvedSlot? {
         val tm = baseTelephony ?: return null
-        if (!hasPhoneStatePermission()) return tm to DEFAULT_SUB_ID
-        val subs = runCatching { subscriptionManager?.activeSubscriptionInfoList }.getOrNull().orEmpty()
-        val chosen = subs.firstOrNull { it.simSlotIndex == slotIndex } ?: subs.getOrNull(slotIndex)
+        if (!hasPhoneStatePermission()) return ResolvedSlot(tm, DEFAULT_SUB_ID, null, null)
+        val chosen = selectSubscriptionForSlot(activeSubs, slotIndex)
         return if (chosen != null) {
-            tm.createForSubscriptionId(chosen.subscriptionId) to chosen.subscriptionId
+            val subTm = tm.createForSubscriptionId(chosen.subscriptionId)
+            val plmn = parseNetworkOperatorPlmn(runCatching { subTm.networkOperator }.getOrNull())
+            ResolvedSlot(
+                telephony = subTm,
+                subId = chosen.subscriptionId,
+                expectedMcc = plmn?.first ?: chosen.mcc,
+                expectedMnc = plmn?.second ?: chosen.mnc
+            )
         } else {
-            tm to DEFAULT_SUB_ID
+            val plmn = parseNetworkOperatorPlmn(runCatching { tm.networkOperator }.getOrNull())
+            ResolvedSlot(tm, DEFAULT_SUB_ID, plmn?.first, plmn?.second)
         }
     }
 
     @SuppressLint("MissingPermission")
     suspend fun readCellular(slotIndex: Int = 0): CellularReadout {
-        val simCount = getActiveSimSlotCount()
+        val activeSubs = readActiveSubscriptions()
+        val simCount = activeSubs.size.coerceAtLeast(1)
         if (!hasPermissions()) {
             return CellularReadout(null, emptyList(), simCount, slotIndex)
         }
-        val (tm, subId) = resolveSlotTelephony(slotIndex)
+        val resolvedSlot = resolveSlotTelephony(slotIndex, activeSubs)
             ?: return CellularReadout(null, emptyList(), simCount, slotIndex)
+        val tm = resolvedSlot.telephony
+        val subId = resolvedSlot.subId
 
-        // Ensure DisplayInfoListener is registered for this subscription (handles late permission grant / SIM swap)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            hasPhoneStatePermission() &&
-            displayRegistry?.hasRegistered(subId) != true
-        ) {
-            startDisplayInfoListener()
+        // Keep per-SIM DisplayInfo listeners synced on permission grant/revocation or SIM hot-swap
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (!hasPhoneStatePermission()) {
+                stopDisplayInfoListeners()
+            } else {
+                val activeSubIds = activeSubs.map { it.subscriptionId }
+                if (displayRegistry?.matchesSubscriptions(activeSubIds) != true ||
+                    displayRegistry.hasRegistered(subId) != true
+                ) {
+                    baseTelephony?.let { displayRegistry?.syncSubscriptions(it, activeSubIds) }
+                }
+            }
         }
 
         // Request a fresh modem cell scan on Android 10+ (fallback to cached allCellInfo)
@@ -145,13 +193,19 @@ class CellularAnalyzerEngine(private val context: Context) {
         val operatorName = runCatching { tm.networkOperatorName }.getOrNull().orEmpty()
         val isNsaOverride = isSlotNsaOverride(displayOverridesBySubId, subId, Build.VERSION.SDK_INT)
 
-        val parsed = cellInfoList.mapNotNull { info -> parseCellInfo(info, slotIndex, operatorName, isNsaOverride) }
+        val parsed = cellInfoList.mapNotNull { info -> parseCellInfo(info, slotIndex, operatorName) }
 
-        val serving = parsed.firstOrNull { it.isRegistered } ?: parsed.firstOrNull()
+        val rawServing = selectServingCell(
+            parsed = parsed,
+            slotIndex = slotIndex,
+            expectedMcc = resolvedSlot.expectedMcc,
+            expectedMnc = resolvedSlot.expectedMnc
+        )
+        val serving = applyNsaOverrideToServingCell(rawServing, isNsaOverride)
         val servingSig = serving?.primarySignalDbm
 
         val neighbors = parsed
-            .filter { it !== serving }
+            .filter { it !== rawServing }
             .map { cell ->
                 NeighborCellSnapshot(
                     generation = cell.generation,
@@ -209,8 +263,7 @@ class CellularAnalyzerEngine(private val context: Context) {
     private fun parseCellInfo(
         info: CellInfo,
         slotIndex: Int,
-        fallbackOperator: String,
-        isNsaOverride: Boolean
+        fallbackOperator: String
     ): CellTowerSnapshot? {
         val now = System.currentTimeMillis()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && info is CellInfoNr) {
@@ -290,7 +343,7 @@ class CellularAnalyzerEngine(private val context: Context) {
                 } else {
                     null
                 }
-                val gen = if (info.isRegistered && isNsaOverride) CellGeneration.NR_5G_NSA else CellGeneration.LTE_4G
+                val gen = CellGeneration.LTE_4G
                 val bandInfo = RfFrequencyDecoder.decodeLteEarfcn(earfcn)
                 val (enb, sector) = RfFrequencyDecoder.extractLteEnbAndSector(ci) ?: (null to null)
                 val score = RfFrequencyDecoder.cellQualityScore(rsrp ?: ss.dbm, sinr)
@@ -417,15 +470,22 @@ class CellularAnalyzerEngine(private val context: Context) {
         }
     }
 
+    private interface DisplayInfoRegistry {
+        fun syncSubscriptions(baseTelephony: TelephonyManager, activeSubIds: List<Int>)
+        fun hasRegistered(subId: Int): Boolean
+        fun matchesSubscriptions(activeSubIds: List<Int>): Boolean
+        fun clearAll()
+    }
+
     @RequiresApi(Build.VERSION_CODES.S)
-    private class DisplayInfoRegistry(
+    private class Api31DisplayInfoRegistry(
         private val executor: Executor,
         private val overridesBySubId: ConcurrentHashMap<Int, Int>
-    ) {
+    ) : DisplayInfoRegistry {
         private val lock = Any()
         private val callbacks = HashMap<Int, Pair<TelephonyManager, TelephonyCallback>>()
 
-        fun syncSubscriptions(baseTelephony: TelephonyManager, activeSubIds: List<Int>) {
+        override fun syncSubscriptions(baseTelephony: TelephonyManager, activeSubIds: List<Int>) {
             synchronized(lock) {
                 val desiredIds = desiredSubscriptionIds(activeSubIds)
 
@@ -459,11 +519,15 @@ class CellularAnalyzerEngine(private val context: Context) {
             }
         }
 
-        fun hasRegistered(subId: Int): Boolean = synchronized(lock) {
+        override fun hasRegistered(subId: Int): Boolean = synchronized(lock) {
             callbacks.containsKey(subId)
         }
 
-        fun clearAll() {
+        override fun matchesSubscriptions(activeSubIds: List<Int>): Boolean = synchronized(lock) {
+            callbacks.keys == desiredSubscriptionIds(activeSubIds)
+        }
+
+        override fun clearAll() {
             synchronized(lock) {
                 for ((_, pair) in callbacks) {
                     runCatching { pair.first.unregisterTelephonyCallback(pair.second) }
@@ -474,11 +538,131 @@ class CellularAnalyzerEngine(private val context: Context) {
         }
     }
 
+    @RequiresApi(Build.VERSION_CODES.R)
+    @Suppress("DEPRECATION")
+    private class Api30DisplayInfoRegistry(
+        private val executor: Executor,
+        private val overridesBySubId: ConcurrentHashMap<Int, Int>
+    ) : DisplayInfoRegistry {
+        private val lock = Any()
+        private val listeners = HashMap<Int, Pair<TelephonyManager, android.telephony.PhoneStateListener>>()
+
+        @SuppressLint("MissingPermission")
+        override fun syncSubscriptions(baseTelephony: TelephonyManager, activeSubIds: List<Int>) {
+            synchronized(lock) {
+                val desiredIds = desiredSubscriptionIds(activeSubIds)
+
+                val staleIds = listeners.keys.filter { it !in desiredIds }
+                for (subId in staleIds) {
+                    listeners.remove(subId)?.let { (tm, listener) ->
+                        runCatching { tm.listen(listener, android.telephony.PhoneStateListener.LISTEN_NONE) }
+                    }
+                    overridesBySubId.remove(subId)
+                }
+
+                for (subId in desiredIds) {
+                    if (listeners.containsKey(subId)) continue
+                    val subTm = if (subId == DEFAULT_SUB_ID) {
+                        baseTelephony
+                    } else {
+                        baseTelephony.createForSubscriptionId(subId)
+                    }
+                    val listener = object : android.telephony.PhoneStateListener(executor) {
+                        override fun onDisplayInfoChanged(telephonyDisplayInfo: TelephonyDisplayInfo) {
+                            overridesBySubId[subId] = telephonyDisplayInfo.overrideNetworkType
+                        }
+                    }
+                    runCatching {
+                        subTm.listen(listener, android.telephony.PhoneStateListener.LISTEN_DISPLAY_INFO_CHANGED)
+                        listeners[subId] = subTm to listener
+                    }
+                }
+            }
+        }
+
+        override fun hasRegistered(subId: Int): Boolean = synchronized(lock) {
+            listeners.containsKey(subId)
+        }
+
+        override fun matchesSubscriptions(activeSubIds: List<Int>): Boolean = synchronized(lock) {
+            listeners.keys == desiredSubscriptionIds(activeSubIds)
+        }
+
+        override fun clearAll() {
+            synchronized(lock) {
+                for ((_, pair) in listeners) {
+                    runCatching { pair.first.listen(pair.second, android.telephony.PhoneStateListener.LISTEN_NONE) }
+                }
+                listeners.clear()
+                overridesBySubId.clear()
+            }
+        }
+    }
+
+    internal data class SimSubDescriptor(
+        val subscriptionId: Int,
+        val simSlotIndex: Int,
+        val mcc: Int? = null,
+        val mnc: Int? = null
+    )
+
     companion object {
         internal const val DEFAULT_SUB_ID: Int = SubscriptionManager.INVALID_SUBSCRIPTION_ID
 
-        internal fun desiredSubscriptionIds(activeSubIds: List<Int>): Set<Int> =
-            if (activeSubIds.isNotEmpty()) activeSubIds.toSet() else setOf(DEFAULT_SUB_ID)
+        internal fun desiredSubscriptionIds(activeSubIds: List<Int>): Set<Int> {
+            val valid = activeSubIds.filter { it != DEFAULT_SUB_ID }
+            return if (valid.isNotEmpty()) valid.toSet() else setOf(DEFAULT_SUB_ID)
+        }
+
+        internal fun selectSubscriptionForSlot(
+            subs: List<SimSubDescriptor>,
+            slotIndex: Int
+        ): SimSubDescriptor? {
+            val sorted = subs
+                .filter { it.subscriptionId != DEFAULT_SUB_ID }
+                .sortedBy { it.simSlotIndex }
+            return sorted.firstOrNull { it.simSlotIndex == slotIndex } ?: sorted.getOrNull(slotIndex)
+        }
+
+        internal fun parseNetworkOperatorPlmn(networkOperator: String?): Pair<Int, Int>? {
+            val raw = networkOperator?.trim().orEmpty()
+            if (raw.length !in 5..6 || !raw.all { it.isDigit() }) return null
+            val mcc = raw.substring(0, 3).toIntOrNull() ?: return null
+            val mnc = raw.substring(3).toIntOrNull() ?: return null
+            return mcc to mnc
+        }
+
+        internal fun selectServingCell(
+            parsed: List<CellTowerSnapshot>,
+            slotIndex: Int,
+            expectedMcc: Int?,
+            expectedMnc: Int?
+        ): CellTowerSnapshot? {
+            val registered = parsed.filter { it.isRegistered }
+            if (registered.isEmpty()) return parsed.firstOrNull()
+            if (expectedMcc != null && expectedMnc != null) {
+                val plmnMatches = registered.filter { it.mcc == expectedMcc && it.mnc == expectedMnc }
+                if (plmnMatches.size == 1) return plmnMatches.first()
+                if (plmnMatches.size > 1) return plmnMatches.getOrNull(slotIndex) ?: plmnMatches.first()
+            }
+            return if (registered.size > 1) {
+                registered.getOrNull(slotIndex) ?: registered.first()
+            } else {
+                registered.first()
+            }
+        }
+
+        internal fun applyNsaOverrideToServingCell(
+            serving: CellTowerSnapshot?,
+            isNsaOverride: Boolean
+        ): CellTowerSnapshot? {
+            if (serving == null || !isNsaOverride) return serving
+            return if (serving.generation == CellGeneration.LTE_4G) {
+                serving.copy(generation = CellGeneration.NR_5G_NSA)
+            } else {
+                serving
+            }
+        }
 
         @SuppressLint("InlinedApi")
         internal fun isNsaOverrideType(overrideType: Int, sdkInt: Int): Boolean = when {

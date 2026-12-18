@@ -1,6 +1,7 @@
 package com.wicelllog.analyzer.data.repository
 
 import android.content.Context
+import com.wicelllog.analyzer.R
 import com.wicelllog.analyzer.data.local.CellTowerEntity
 import com.wicelllog.analyzer.data.local.LogSessionEntity
 import com.wicelllog.analyzer.data.local.RfEventEntity
@@ -26,6 +27,7 @@ import com.wicelllog.analyzer.network.DeviceLocationProvider
 import com.wicelllog.analyzer.network.LanScannerEngine
 import com.wicelllog.analyzer.network.NetworkDiagnosticsEngine
 import com.wicelllog.analyzer.network.WifiAnalyzerEngine
+import com.wicelllog.analyzer.util.AppLocaleManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -207,6 +209,9 @@ class WiCellRepository(
         _servingCell.value = cellReadout.servingCell
         _neighborCells.value = cellReadout.neighbors
         _simSlotCount.value = cellReadout.simSlotCount
+        if (_selectedSimSlot.value >= cellReadout.simSlotCount) {
+            _selectedSimSlot.value = 0
+        }
 
         // Rolling 90-point charts
         val nextSignal = SignalPoint(
@@ -299,23 +304,30 @@ class WiCellRepository(
         val cellSig = cell?.primarySignalDbm
         if (cellSig != null && cellSig > -140 && cellSig <= settings.signalDropThresholdDbm && now - lastLowSignalAlertMs > 60_000L) {
             lastLowSignalAlertMs = now
+            val locCtx = AppLocaleManager.localizedContext(context)
             withContext(Dispatchers.IO) {
                 dao.insertEvent(
                     RfEventEntity(
                         timestampMs = now,
                         category = "SIGNAL_DROP",
-                        title = "Low Cellular Signal (${cellSig} dBm)",
+                        title = locCtx.getString(R.string.event_low_signal_title, cellSig),
                         details = "${cell.generation.shortLabel} ${cell.bandInfo.bandName} • CI ${cell.ci}"
                     )
                 )
             }
-            return "Weak ${cell.generation.shortLabel} signal: $cellSig dBm (${cell.bandInfo.bandName})"
+            return locCtx.getString(
+                R.string.event_low_signal_alert,
+                cell.generation.shortLabel,
+                cellSig,
+                cell.bandInfo.bandName
+            )
         }
         return null
     }
 
     private suspend fun detectAndLogEvents(wifi: WifiConnectionInfo, cell: CellTowerSnapshot?) {
         val now = System.currentTimeMillis()
+        val locCtx = AppLocaleManager.localizedContext(context)
         withContext(Dispatchers.IO) {
             if (cell != null && cell.ci > 0L) {
                 val prevKey = lastServingCellKey
@@ -325,7 +337,7 @@ class WiCellRepository(
                         RfEventEntity(
                             timestampMs = now,
                             category = "CELL_HANDOFF",
-                            title = "Cell Handoff → CI ${cell.ci}",
+                            title = locCtx.getString(R.string.event_cell_handoff_title, cell.ci),
                             details = "${cell.generation.shortLabel} ${cell.bandInfo.bandName} PCI ${cell.pciOrPsc} (${cell.primarySignalDbm} dBm)"
                         )
                     )
@@ -335,7 +347,7 @@ class WiCellRepository(
                         RfEventEntity(
                             timestampMs = now,
                             category = "GEN_CHANGE",
-                            title = "Network $prevGen → ${cell.generation.shortLabel}",
+                            title = locCtx.getString(R.string.event_gen_change_title, prevGen, cell.generation.shortLabel),
                             details = "${cell.operatorName} ${cell.bandInfo.frequencyLabel}"
                         )
                     )
@@ -351,8 +363,8 @@ class WiCellRepository(
                         RfEventEntity(
                             timestampMs = now,
                             category = "WIFI_ROAM",
-                            title = "Wi-Fi Roam → ${wifi.ssid}",
-                            details = "${wifi.bssid} • Ch ${wifi.channel} (${wifi.band.label}) ${wifi.rssiDbm} dBm"
+                            title = locCtx.getString(R.string.event_wifi_roam_title, wifi.ssid),
+                            details = "${wifi.bssid} • ${locCtx.getString(R.string.wifi_channel_short, wifi.channel)} (${wifi.band.label}) ${wifi.rssiDbm} dBm"
                         )
                     )
                 }
@@ -411,10 +423,11 @@ class WiCellRepository(
 
     fun addWalkTestSpot(label: String) {
         val wifi = _wifiConnection.value
+        val locCtx = AppLocaleManager.localizedContext(context)
         val point = WifiWalkPoint(
             id = System.currentTimeMillis(),
-            label = label.trim().ifBlank { "Spot #${_walkPoints.value.size + 1}" },
-            ssid = wifi.ssid.ifBlank { "Disconnected" },
+            label = label.trim().ifBlank { locCtx.getString(R.string.wifi_walk_default_spot, _walkPoints.value.size + 1) },
+            ssid = wifi.ssid.ifBlank { locCtx.getString(R.string.not_connected) },
             bssid = wifi.bssid,
             rssiDbm = wifi.rssiDbm,
             band = wifi.band,

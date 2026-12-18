@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
@@ -62,6 +63,8 @@ import com.wicelllog.analyzer.data.model.CellTowerLocation
 import com.wicelllog.analyzer.data.model.CellTowerSnapshot
 import com.wicelllog.analyzer.data.model.DeviceGeoPoint
 import com.wicelllog.analyzer.ui.MainViewModel
+import com.wicelllog.analyzer.ui.localizedCellSource
+import com.wicelllog.analyzer.ui.localizedCellSourceFromKey
 import com.wicelllog.analyzer.ui.components.GradeBadge
 import com.wicelllog.analyzer.ui.components.MetricPill
 import com.wicelllog.analyzer.ui.components.SectionCard
@@ -74,6 +77,7 @@ import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
 import org.osmdroid.views.overlay.Marker
+import org.osmdroid.views.overlay.Overlay
 import org.osmdroid.views.overlay.Polygon
 import org.osmdroid.views.overlay.Polyline
 import java.util.Locale
@@ -115,7 +119,7 @@ fun CellMapScreen(viewModel: MainViewModel) {
                 Tab(
                     selected = selectedTab == idx,
                     onClick = { selectedTab = idx },
-                    text = { Text(title, maxLines = 1) }
+                    text = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 )
             }
         }
@@ -174,7 +178,7 @@ fun CellMapScreen(viewModel: MainViewModel) {
                                             bearing!!.bearingDegrees.roundToInt(),
                                             bearing!!.cardinalDirection,
                                             distStr
-                                        ) + " • ${towerLoc!!.source.label}",
+                                        ) + " • ${localizedCellSource(towerLoc!!.source)}",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = SignalExcellent
                                     )
@@ -262,8 +266,8 @@ fun CellMapScreen(viewModel: MainViewModel) {
                                 }
                                 Spacer(Modifier.height(8.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    MetricPill("Cell ID (CI/NCI)", "${c.ci}", SignalExcellent, Modifier.weight(1f))
-                                    MetricPill("eNB/gNB • Sec", c.enbId?.let { "$it • ${c.sectorId}" } ?: "—", WifiCyan, Modifier.weight(1f))
+                                    MetricPill(stringResource(R.string.metric_cell_id_full), "${c.ci}", SignalExcellent, Modifier.weight(1f))
+                                    MetricPill(stringResource(R.string.metric_enb_gnb_sec), c.enbId?.let { "$it • ${c.sectorId}" } ?: "—", WifiCyan, Modifier.weight(1f))
                                 }
                                 Spacer(Modifier.height(8.dp))
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -379,7 +383,7 @@ fun CellMapScreen(viewModel: MainViewModel) {
                                         fontWeight = FontWeight.SemiBold
                                     )
                                     Text(
-                                        text = t.source,
+                                        text = localizedCellSourceFromKey(t.source),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = WifiCyan
                                     )
@@ -453,6 +457,8 @@ private fun OsmCellTowerMap(
 
     val mapView = remember {
         MapView(context).apply {
+            // Lifecycle and detach are explicitly managed in DisposableEffect (pause before single detach)
+            setDestroyMode(false)
             setTileSource(TileSourceFactory.MAPNIK)
             setMultiTouchControls(true)
             controller.setZoom(14.5)
@@ -504,10 +510,11 @@ private fun OsmCellTowerMap(
         update = { map ->
             // 1. Update RF Drive-Test GPS Track Breadcrumbs only when sample sequence changes
             val orderedGeo = geoSamples.filter { it.latitude != null && it.longitude != null }.reversed()
-            val trackSig = orderedGeo.size * 31 + (orderedGeo.lastOrNull()?.id?.hashCode() ?: 0)
+            val trackSig = orderedGeo.size * 31 +
+                (orderedGeo.firstOrNull()?.id?.hashCode() ?: 0) * 17 +
+                (orderedGeo.lastOrNull()?.id?.hashCode() ?: 0)
             if (trackSig != holders.lastTrackSignature) {
                 holders.lastTrackSignature = trackSig
-                holders.trackLines.forEach { map.overlays.remove(it) }
                 holders.trackLines.clear()
                 if (orderedGeo.size >= 2) {
                     for (i in 1 until orderedGeo.size) {
@@ -524,7 +531,6 @@ private fun OsmCellTowerMap(
                             outlinePaint.strokeWidth = 8f
                         }
                         holders.trackLines += line
-                        map.overlays.add(0, line)
                     }
                 }
             }
@@ -536,24 +542,38 @@ private fun OsmCellTowerMap(
             val desiredKeys = visibleNearby.map { it.towerKey }.toSet()
             val toRemove = holders.nearbyMarkers.keys.filter { it !in desiredKeys }
             for (k in toRemove) {
-                holders.nearbyMarkers.remove(k)?.let { map.overlays.remove(it) }
+                holders.nearbyMarkers.remove(k)
             }
+            val orderedNearbyMarkers = ArrayList<Marker>(visibleNearby.size)
             for (t in visibleNearby) {
                 val existing = holders.nearbyMarkers[t.towerKey]
                 val geo = GeoPoint(t.latitude, t.longitude)
+                val nearbyTitle = context.getString(R.string.map_nearby_tower_title, t.radio, t.cellId)
+                val nearbySnippet = context.getString(
+                    R.string.map_nearby_tower_snippet,
+                    t.mcc,
+                    t.mnc,
+                    t.lacOrTac,
+                    localizedCellSourceFromKey(context, t.source)
+                )
                 if (existing == null) {
                     val m = Marker(map).apply {
                         position = geo
-                        title = context.getString(R.string.map_nearby_tower_title, t.radio, t.cellId)
-                        snippet = "MCC/MNC ${t.mcc}/${t.mnc} • LAC ${t.lacOrTac} (${t.source})"
+                        title = nearbyTitle
+                        snippet = nearbySnippet
                         setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
                         ContextCompat.getDrawable(context, R.drawable.ic_map_nearby_tower)?.mutate()?.let { icon = it }
                         alpha = 0.80f
                     }
                     holders.nearbyMarkers[t.towerKey] = m
-                    map.overlays.add(m)
-                } else if (existing.position.latitude != t.latitude || existing.position.longitude != t.longitude) {
-                    existing.position = geo
+                    orderedNearbyMarkers += m
+                } else {
+                    if (existing.position.latitude != t.latitude || existing.position.longitude != t.longitude) {
+                        existing.position = geo
+                    }
+                    existing.title = nearbyTitle
+                    existing.snippet = nearbySnippet
+                    orderedNearbyMarkers += existing
                 }
             }
 
@@ -562,24 +582,27 @@ private fun OsmCellTowerMap(
 
             // 3. Timing Advance distance ring around device
             val taMeters = servingCell?.estimatedTaDistanceMeters
-            if (devGeo != null && taMeters != null && taMeters in 30.0..25_000.0) {
+            val activeTaCircle = if (devGeo != null && taMeters != null && taMeters in 30.0..25_000.0) {
                 holders.taCircle.points = Polygon.pointsAsCircle(devGeo, taMeters)
-                if (!map.overlays.contains(holders.taCircle)) map.overlays.add(holders.taCircle)
+                holders.taCircle
             } else {
-                map.overlays.remove(holders.taCircle)
+                null
             }
 
             // 4. Serving Tower coverage radius, link line & persistent marker
+            val activeRangeCircle: Polygon?
+            val activeLinkLine: Polyline?
+            val activeServingMarker: Marker?
             if (towerGeo != null) {
                 val tower = servingTower!!
                 holders.rangeCircle.points = Polygon.pointsAsCircle(towerGeo, tower.rangeMeters.toDouble().coerceAtMost(10_000.0))
-                if (!map.overlays.contains(holders.rangeCircle)) map.overlays.add(holders.rangeCircle)
+                activeRangeCircle = holders.rangeCircle
 
-                if (devGeo != null) {
+                activeLinkLine = if (devGeo != null) {
                     holders.linkLine.setPoints(listOf(devGeo, towerGeo))
-                    if (!map.overlays.contains(holders.linkLine)) map.overlays.add(holders.linkLine)
+                    holders.linkLine
                 } else {
-                    map.overlays.remove(holders.linkLine)
+                    null
                 }
 
                 val radioBandLabel = listOfNotNull(
@@ -592,17 +615,17 @@ private fun OsmCellTowerMap(
                     R.string.map_serving_tower_snippet,
                     tower.cellId,
                     tower.lacOrTac,
-                    tower.source.label
+                    localizedCellSource(context, tower.source)
                 )
-                if (!map.overlays.contains(holders.servingTowerMarker)) map.overlays.add(holders.servingTowerMarker)
+                activeServingMarker = holders.servingTowerMarker
             } else {
-                map.overlays.remove(holders.rangeCircle)
-                map.overlays.remove(holders.linkLine)
-                map.overlays.remove(holders.servingTowerMarker)
+                activeRangeCircle = null
+                activeLinkLine = null
+                activeServingMarker = null
             }
 
             // 5. Device Marker (updated in-place)
-            if (devGeo != null) {
+            val activeDeviceMarker = if (devGeo != null) {
                 holders.deviceMarker.position = devGeo
                 holders.deviceMarker.title = context.getString(R.string.map_device_title)
                 holders.deviceMarker.snippet = context.getString(
@@ -610,10 +633,22 @@ private fun OsmCellTowerMap(
                     deviceLoc.accuracyMeters.toInt(),
                     deviceLoc.provider
                 )
-                if (!map.overlays.contains(holders.deviceMarker)) map.overlays.add(holders.deviceMarker)
+                holders.deviceMarker
             } else {
-                map.overlays.remove(holders.deviceMarker)
+                null
             }
+
+            // 6. Sync deterministic Z-order (bottom to top) only when layer composition actually changes
+            val desiredOverlays = buildOrderedMapOverlays(
+                trackLines = holders.trackLines,
+                rangeCircle = activeRangeCircle,
+                taCircle = activeTaCircle,
+                linkLine = activeLinkLine,
+                nearbyMarkers = orderedNearbyMarkers,
+                servingTowerMarker = activeServingMarker,
+                deviceMarker = activeDeviceMarker
+            )
+            syncMapOverlayOrder(map.overlays, desiredOverlays)
 
             // Center ONLY once on initial GPS lock or when Recenter FAB is explicitly tapped
             val manualRecenter = recenterTrigger > lastHandledRecenter
@@ -627,4 +662,46 @@ private fun OsmCellTowerMap(
             map.invalidate()
         }
     )
+}
+
+/**
+ * Produces deterministic bottom-to-top map overlay ordering so polygons and nearby pins never
+ * visually or interactively occlude the serving tower or device markers.
+ */
+internal fun <T> buildOrderedMapOverlays(
+    trackLines: List<T>,
+    rangeCircle: T?,
+    taCircle: T?,
+    linkLine: T?,
+    nearbyMarkers: List<T>,
+    servingTowerMarker: T?,
+    deviceMarker: T?
+): List<T> = buildList(trackLines.size + nearbyMarkers.size + 5) {
+    addAll(trackLines)
+    if (rangeCircle != null) add(rangeCircle)
+    if (taCircle != null) add(taCircle)
+    if (linkLine != null) add(linkLine)
+    addAll(nearbyMarkers)
+    if (servingTowerMarker != null) add(servingTowerMarker)
+    if (deviceMarker != null) add(deviceMarker)
+}
+
+/**
+ * Updates [target] in-place only when overlay identity or ordering actually changed,
+ * avoiding unnecessary redraws or closing open Marker info windows during periodic 3s polls.
+ */
+internal fun syncMapOverlayOrder(target: MutableList<Overlay>, desired: List<Overlay>): Boolean {
+    if (target.size == desired.size) {
+        var identical = true
+        for (i in desired.indices) {
+            if (target[i] !== desired[i]) {
+                identical = false
+                break
+            }
+        }
+        if (identical) return false
+    }
+    target.clear()
+    target.addAll(desired)
+    return true
 }

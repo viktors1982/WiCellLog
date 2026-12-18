@@ -48,6 +48,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wicelllog.analyzer.R
@@ -56,6 +57,9 @@ import com.wicelllog.analyzer.data.model.WifiSecurityLevel
 import com.wicelllog.analyzer.domain.RfFrequencyDecoder
 import com.wicelllog.analyzer.domain.WifiSpectrumAnalyzer
 import com.wicelllog.analyzer.ui.MainViewModel
+import com.wicelllog.analyzer.ui.localizedRogueReason
+import com.wicelllog.analyzer.ui.localizedRogueSeverity
+import com.wicelllog.analyzer.ui.localizedWifiSecurity
 import com.wicelllog.analyzer.ui.components.MetricPill
 import com.wicelllog.analyzer.ui.components.SectionCard
 import com.wicelllog.analyzer.ui.components.WifiSpectrumGraph
@@ -91,7 +95,7 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                 Tab(
                     selected = selectedTab == idx,
                     onClick = { selectedTab = idx },
-                    text = { Text(title, maxLines = 1) }
+                    text = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 )
             }
         }
@@ -330,7 +334,7 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                                     TagChip(stringResource(R.string.wifi_band_channel_fmt, ap.band.label, ap.channel))
                                     TagChip("${ap.channelWidthMhz} MHz")
                                     TagChip(ap.standard.label)
-                                    TagChip(ap.security.label)
+                                    TagChip(localizedWifiSecurity(ap.security))
                                     if (ap.hasWps) TagChip("WPS")
                                 }
                             }
@@ -385,14 +389,14 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                                         Icon(Icons.Default.Warning, contentDescription = null, tint = sevColor, modifier = Modifier.size(18.dp))
                                         Spacer(Modifier.width(6.dp))
                                         Text(
-                                            text = "[${finding.severity}] ${finding.ssid}",
+                                            text = "[${localizedRogueSeverity(finding.severity)}] ${finding.ssid}",
                                             style = MaterialTheme.typography.titleSmall,
                                             fontWeight = FontWeight.Bold,
                                             color = sevColor
                                         )
                                     }
                                     Spacer(Modifier.height(4.dp))
-                                    Text(text = finding.reason, style = MaterialTheme.typography.bodySmall)
+                                    Text(text = localizedRogueReason(finding), style = MaterialTheme.typography.bodySmall)
                                     Text(
                                         text = "BSSIDs: ${finding.affectedBssids.joinToString(", ")}",
                                         style = MaterialTheme.typography.labelSmall,
@@ -420,7 +424,7 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                                 ) {
                                     Column(Modifier.weight(1f)) {
                                         Text(ap.ssid.ifBlank { stringResource(R.string.wifi_hidden_short) }, style = MaterialTheme.typography.titleSmall)
-                                        Text("${ap.security.label}${if (ap.hasWps) " • ${stringResource(R.string.wifi_wps_on)}" else ""}", style = MaterialTheme.typography.bodySmall, color = SignalFair)
+                                        Text("${localizedWifiSecurity(ap.security)}${if (ap.hasWps) " • ${stringResource(R.string.wifi_wps_on)}" else ""}", style = MaterialTheme.typography.bodySmall, color = SignalFair)
                                     }
                                     Text("${ap.rssiDbm} dBm", style = MaterialTheme.typography.labelMedium)
                                 }

@@ -28,10 +28,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wicelllog.analyzer.R
@@ -47,9 +49,13 @@ import java.util.Locale
 @Composable
 fun LogsScreen(viewModel: MainViewModel) {
     val context = LocalContext.current
+    val configuration = LocalConfiguration.current
+    val activeLocale = remember(configuration) {
+        configuration.locales.takeIf { !it.isEmpty }?.get(0) ?: Locale.getDefault()
+    }
     val sessions by viewModel.sessions.collectAsStateWithLifecycle()
     val events by viewModel.recentEvents.collectAsStateWithLifecycle()
-    val sessionFmt = remember { SimpleDateFormat("MMM dd, HH:mm", Locale.US) }
+    val sessionFmt = remember(activeLocale) { SimpleDateFormat("MMM dd, HH:mm", activeLocale) }
     val eventFmt = remember { SimpleDateFormat("MM-dd HH:mm:ss", Locale.US) }
 
     LazyColumn(
@@ -68,22 +74,22 @@ fun LogsScreen(viewModel: MainViewModel) {
                     FilledTonalButton(
                         onClick = { viewModel.exportAndShare(context, "csv") },
                         modifier = Modifier.weight(1f)
-                    ) { Text(stringResource(R.string.logs_export_csv), maxLines = 1) }
+                    ) { Text(stringResource(R.string.logs_export_csv), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     FilledTonalButton(
                         onClick = { viewModel.exportAndShare(context, "json") },
                         modifier = Modifier.weight(1f)
-                    ) { Text(stringResource(R.string.logs_export_json), maxLines = 1) }
+                    ) { Text(stringResource(R.string.logs_export_json), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(
                         onClick = { viewModel.exportAndShare(context, "geojson") },
                         modifier = Modifier.weight(1f)
-                    ) { Text(stringResource(R.string.logs_export_geojson), maxLines = 1) }
+                    ) { Text(stringResource(R.string.logs_export_geojson), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                     OutlinedButton(
                         onClick = { viewModel.exportAndShare(context, "kml") },
                         modifier = Modifier.weight(1f)
-                    ) { Text(stringResource(R.string.logs_export_kml), maxLines = 1) }
+                    ) { Text(stringResource(R.string.logs_export_kml), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
             }
         }

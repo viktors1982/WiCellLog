@@ -34,7 +34,7 @@
     <string name="live_throughput_title">Live Throughput &amp; Bottleneck</string>
     <string name="live_lag_check">Check Local vs WAN Lag</string>
     <string name="live_lag_testing">Testing Router vs WAN latency…</string>
-    <string name="live_drive_test_start">Start Drive-Test Log</string>
+    <string name="live_drive_test_start">Start Drive-Test</string>
     <string name="live_drive_test_stop">Stop Logging</string>
     <string name="live_hud_toggle">Floating RF HUD</string>
     <string name="live_hud_on">HUD ON</string>
@@ -46,11 +46,23 @@
     <string name="cell_carrier_fallback">Carrier</string>
     <string name="metric_band_ch">Band / Ch</string>
     <string name="metric_width">Width</string>
+    <string name="metric_ip_gw">IP / GW</string>
+    <string name="metric_enb_sec">eNB / Sec</string>
+    <string name="metric_cell_id">Cell ID</string>
+    <string name="metric_cell_id_full">Cell ID (CI/NCI)</string>
+    <string name="metric_enb_gnb_sec">eNB/gNB • Sec</string>
     <string name="metric_downlink">Downlink (Rx)</string>
     <string name="metric_uplink">Uplink (Tx)</string>
     <string name="metric_avg">Avg</string>
     <string name="metric_jitter">Jitter</string>
     <string name="metric_loss">Loss</string>
+    <string name="bottleneck_no_gw">No Wi-Fi Gateway — direct cellular WAN (%1$s)</string>
+    <string name="bottleneck_unreachable">unreachable</string>
+    <string name="bottleneck_gw_unreachable">Local router unreachable — check Wi-Fi link or AP congestion</string>
+    <string name="bottleneck_wan_down">Router responds (%1$s ms) but WAN is down — ISP / modem issue</string>
+    <string name="bottleneck_high_local">High local Wi-Fi latency (%1$s ms to router) — Wi-Fi interference / weak signal</string>
+    <string name="bottleneck_slow_wan">Clean Wi-Fi (%1$s ms), slow WAN (%2$s ms) — ISP / backhaul lag</string>
+    <string name="bottleneck_healthy">Healthy path: Local %1$s ms • WAN %2$s ms</string>
 
     <!-- Wi-Fi Analyzer -->
     <string name="wifi_tab_spectrum">Spectrum</string>
@@ -84,9 +96,21 @@
     <string name="wifi_sec_clean">No Evil-Twin, mixed-encryption SSID anomalies, or deprecated WEP networks detected in current scan.</string>
     <string name="wifi_sec_risky_aps">Open / Legacy / WPS Access Points</string>
     <string name="wifi_wps_on">WPS ON</string>
+    <string name="wifi_sec_level_owe">OWE (Enhanced Open)</string>
+    <string name="wifi_sec_level_wpa">WPA (Legacy)</string>
+    <string name="wifi_sec_level_wep">WEP (Broken)</string>
+    <string name="wifi_sec_level_open">Open (Unencrypted)</string>
+    <string name="wifi_sec_level_unknown">Unknown</string>
+    <string name="wifi_rogue_sev_high">HIGH</string>
+    <string name="wifi_rogue_sev_medium">MEDIUM</string>
+    <string name="wifi_rogue_sev_low">LOW</string>
+    <string name="wifi_rogue_mixed_enc">Mixed encryption on same SSID (secure AP + Open/WEP/WPA AP) — possible Evil Twin</string>
+    <string name="wifi_rogue_multi_vendor">Multiple OUI vendors (%1$s) broadcasting identical SSID</string>
+    <string name="wifi_rogue_wep">Deprecated WEP encryption is trivially crackable</string>
     <string name="wifi_walk_meter_title">Live Dead-Zone Signal Meter</string>
     <string name="wifi_walk_add_spot">Mark Room / Spot</string>
     <string name="wifi_walk_spot_hint">Spot label (e.g. Living Room)</string>
+    <string name="wifi_walk_default_spot">Spot #%1$d</string>
     <string name="wifi_walk_recorded_title">Recorded Room Measurements (%1$d)</string>
 
     <!-- Cell & Map -->
@@ -114,10 +138,17 @@
         <item quantity="other">%1$s, %2$s (%3$d samples)</item>
     </plurals>
     <string name="map_nearby_tower_title">%1$s Tower CI %2$d</string>
+    <string name="map_nearby_tower_snippet">MCC/MNC %1$d/%2$d • LAC %3$d (%4$s)</string>
     <string name="map_serving_tower_title">Serving Tower • %1$s</string>
     <string name="map_serving_tower_snippet">CI %1$d • LAC %2$d • Source: %3$s</string>
     <string name="map_device_title">Your Device</string>
     <string name="map_device_snippet">Accuracy ±%1$d m (%2$s)</string>
+    <string name="cell_source_cache">Cached</string>
+    <string name="cell_source_ocid_csv">OpenCelliD CSV</string>
+    <string name="cell_source_beacondb">BeaconDB</string>
+    <string name="cell_source_ocid_api">OpenCelliD API</string>
+    <string name="cell_source_rf_est">RF Triangulated</string>
+    <string name="cell_source_unknown">Unresolved</string>
 
     <!-- Network Tools -->
     <string name="tools_tab_lan">LAN Scan</string>
@@ -152,6 +183,22 @@
     <string name="tools_dns_domain_hint">Domain</string>
     <string name="tools_dns_race">Run DNS Benchmark</string>
     <string name="tools_dns_failed">Failed / Timeout</string>
+    <string name="tools_dns_system">System DNS</string>
+    <string name="tools_dns_auto">Auto</string>
+    <string name="tools_dns_err">ERR</string>
+    <string name="lan_dev_router">Router / Gateway</string>
+    <string name="lan_dev_this_device">This Android Device</string>
+    <string name="lan_dev_apple">Apple Device</string>
+    <string name="lan_dev_network_gear">Network Gear</string>
+    <string name="lan_dev_iot">Smart Home / IoT</string>
+    <string name="lan_dev_printer">Network Printer</string>
+    <string name="lan_dev_camera">IP Camera / NVR</string>
+    <string name="lan_dev_nas">NAS / Storage</string>
+    <string name="lan_dev_tv">Smart TV / Cast</string>
+    <string name="lan_dev_pc">PC / Windows / SMB</string>
+    <string name="lan_dev_linux">Linux / Server</string>
+    <string name="lan_dev_web">Web Device</string>
+    <string name="lan_dev_host">LAN Host</string>
     <string name="tools_wol_title">Wake-on-LAN (Magic Packet)</string>
     <string name="tools_wol_label_hint">Device Label (e.g. Home NAS)</string>
     <string name="tools_wol_mac_hint">MAC Address (AA:BB:CC:DD:EE:FF)</string>
@@ -181,7 +228,8 @@
     <string name="logs_export_csv">Export CSV</string>
     <string name="logs_export_json">Export JSON</string>
     <string name="logs_export_geojson">Export GeoJSON</string>
-    <string name="logs_export_kml">Export Google Earth KML</string>
+    <string name="logs_export_kml">Export KML</string>
+    <string name="logs_share_chooser">Share WiCellLog (%1$s)</string>
     <string name="logs_no_sessions">No sessions recorded yet. Start a Drive-Test log from the Live tab.</string>
     <plurals name="logs_session_meta">
         <item quantity="one">%1$s • %2$d sample</item>
@@ -204,7 +252,7 @@
     <string name="settings_telemetry">Telemetry &amp; Logging</string>
     <string name="settings_interval">Sampling Interval</string>
     <string name="settings_signal_alert">Low-Signal Alert Threshold</string>
-    <string name="settings_retention">Log Retention (Days)</string>
+    <string name="settings_retention">Log Retention</string>
     <plurals name="settings_retention_value">
         <item quantity="one">%1$s: %2$d day</item>
         <item quantity="other">%1$s: %2$d days</item>
@@ -232,6 +280,44 @@
     <string name="notif_alert_title">WiCellLog RF Alert</string>
     <string name="notif_action_stop">Stop</string>
     <string name="notif_action_hide_hud">Hide HUD</string>
+    <string name="hud_cell_na">Cell N/A</string>
+    <string name="hud_wifi_off">Wi-Fi Off</string>
+
+    <!-- RF Events -->
+    <string name="event_low_signal_title">Low Cellular Signal (%1$d dBm)</string>
+    <string name="event_low_signal_alert">Weak %1$s signal: %2$d dBm (%3$s)</string>
+    <string name="event_cell_handoff_title">Cell Handoff → CI %1$d</string>
+    <string name="event_gen_change_title">Network %1$s → %2$s</string>
+    <string name="event_wifi_roam_title">Wi-Fi Roam → %1$s</string>
+
+    <!-- Status Banners -->
+    <string name="banner_wifi_scan_triggered">Wi-Fi scan triggered</string>
+    <string name="banner_wifi_scan_throttled">Android scan throttle active — showing cached results</string>
+    <string name="banner_tower_resolving">Resolving serving cell tower…</string>
+    <string name="banner_tower_located">Tower located via %1$s (%2$s, %3$s)</string>
+    <string name="banner_tower_not_found">Tower not found yet — enable BeaconDB, import OpenCelliD CSV, or move to triangulate</string>
+    <string name="banner_csv_importing">Importing OpenCelliD CSV…</string>
+    <string name="banner_csv_import_failed">Import failed: %1$s</string>
+    <plurals name="banner_csv_imported">
+        <item quantity="one">Imported %1$d cell tower into local offline DB</item>
+        <item quantity="other">Imported %1$d cell towers into local offline DB</item>
+    </plurals>
+    <plurals name="banner_lan_hosts_found">
+        <item quantity="one">Found %1$d active LAN host</item>
+        <item quantity="other">Found %1$d active LAN hosts</item>
+    </plurals>
+    <string name="banner_ports_invalid">No valid ports specified</string>
+    <plurals name="banner_port_scan_done">
+        <item quantity="one">Port scan on %1$s finished: %2$d open port</item>
+        <item quantity="other">Port scan on %1$s finished: %2$d open ports</item>
+    </plurals>
+    <plurals name="banner_services_found">
+        <item quantity="one">Discovered %1$d mDNS / UPnP service</item>
+        <item quantity="other">Discovered %1$d mDNS / UPnP services</item>
+    </plurals>
+    <string name="banner_wol_sent">Magic Packet sent to %1$s</string>
+    <string name="banner_wol_failed">Invalid MAC address or broadcast failed</string>
+    <string name="banner_export_failed">Export failed: %1$s</string>
 
     <!-- Onboarding -->
     <string name="onboarding_skip">Skip</string>

@@ -2,6 +2,7 @@ package com.wicelllog.analyzer.network
 
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -299,6 +300,220 @@ class NetworkDiagnosticsEngineTest {
             val (ip, latencyMs) = engine.queryUdpDnsWithIpv6Fallback(
                 dnsServerIp = "127.0.0.1",
                 domain = "nonexistent.invalid",
+                timeoutMs = 1500,
+                port = serverPort
+            )
+            assertNull(ip)
+            assertNull(latencyMs)
+            serverThread.join(1000)
+            assertEquals(1, queryCount)
+        } finally {
+            serverSocket.close()
+        }
+    }
+
+    @Test
+    fun formatIpv6AddressHandlesEqualZeroRunTieBreakerAndTrailingZeros() {
+        val engine = NetworkDiagnosticsEngine()
+        // RFC 5952 §4.2.3: first longest zero run wins on tie -> 2001:db8::1:0:0:1
+        assertEquals(
+            "2001:db8::1:0:0:1",
+            engine.formatIpv6Address(
+                byteArrayOf(
+                    0x20, 0x01, 0x0d, 0xb8.toByte(),
+                    0x00, 0x00, 0x00, 0x00,
+                    0x00, 0x01, 0x00, 0x00,
+                    0x00, 0x00, 0x00, 0x01
+                )
+            )
+        )
+        // Trailing zeros: fe80::
+        assertEquals(
+            "fe80::",
+            engine.formatIpv6Address(
+                byteArrayOf(
+                    0xfe.toByte(), 0x80.toByte(), 0, 0,
+                    0, 0, 0, 0,
+                    0, 0, 0, 0,
+                    0, 0, 0, 0
+                )
+            )
+        )
+    }
+
+    @Test
+    fun buildDnsQueryPacketValidatesLabelsAndEncodesLatvianIdnPunycode() {
+        val engine = NetworkDiagnosticsEngine()
+        // Empty interior label / leading dot / >63 label / >255 wire length rejected
+        assertNull(engine.buildDnsQueryPacket("foo..bar.com", NetworkDiagnosticsEngine.DNS_TYPE_A, 0x1234))
+        assertNull(engine.buildDnsQueryPacket(".example.com", NetworkDiagnosticsEngine.DNS_TYPE_A, 0x1234))
+        assertNull(engine.buildDnsQueryPacket("${"a".repeat(64)}.com", NetworkDiagnosticsEngine.DNS_TYPE_A, 0x1234))
+        assertNull(
+            engine.buildDnsQueryPacket(
+                List(5) { "a".repeat(55) }.joinToString("."),
+                NetworkDiagnosticsEngine.DNS_TYPE_A,
+                0x1234
+            )
+        )
+
+        // Latvian IDN "māja.lv" -> Punycode "xn--mja-1oa.lv"
+        val idnPacket = engine.buildDnsQueryPacket("māja.lv", NetworkDiagnosticsEngine.DNS_TYPE_AAAA, 0x5678)
+        assertNotNull(idnPacket)
+        val asciiView = String(idnPacket!!, Charsets.US_ASCII)
+        assertTrue("Expected Punycode xn--mja-1oa in DNS query, got: $asciiView", asciiView.contains("xn--mja-1oa"))
+    }
+
+    @Test
+    fun dnsWireParserRejectsQueryPacketsAndNonInClassRecords() {
+        val engine = NetworkDiagnosticsEngine()
+        // Packet with QR=0 (query, not response) must be rejected
+        val queryFlags = ByteArrayOutputStream().apply {
+            val dos = DataOutputStream(this)
+            dos.writeShort(0x2222)
+            dos.writeShort(0x0100) // QR=0
+            dos.writeShort(1)
+            dos.writeShort(1)
+            dos.writeShort(0)
+            dos.writeShort(0)
+            dos.writeByte(1); dos.writeBytes("a"); dos.writeByte(0)
+            dos.writeShort(1); dos.writeShort(1)
+            dos.writeShort(0xC00C)
+            dos.writeShort(1); dos.writeShort(1); dos.writeInt(60); dos.writeShort(4)
+            dos.writeByte(1); dos.writeByte(2); dos.writeByte(3); dos.writeByte(4)
+        }.toByteArray()
+        assertNull(engine.extractFirstIpv4FromDnsResponse(queryFlags, queryFlags.size, expectedTxId = 0x2222))
+
+        // Answer 1 has CLASS=CH (3) -> skipped; Answer 2 has CLASS=IN (1) -> extracted
+        val mixedClass = ByteArrayOutputStream().apply {
+            val dos = DataOutputStream(this)
+            dos.writeShort(0x3333)
+            dos.writeShort(0x8180) // QR=1, NOERROR
+            dos.writeShort(1)
+            dos.writeShort(2)
+            dos.writeShort(0)
+            dos.writeShort(0)
+            dos.writeByte(1); dos.writeBytes("a"); dos.writeByte(0)
+            dos.writeShort(1); dos.writeShort(1)
+            // Answer 1: CLASS CH (3)
+            dos.writeShort(0xC00C)
+            dos.writeShort(1); dos.writeShort(3); dos.writeInt(60); dos.writeShort(4)
+            dos.writeByte(9); dos.writeByte(9); dos.writeByte(9); dos.writeByte(9)
+            // Answer 2: CLASS IN (1)
+            dos.writeShort(0xC00C)
+            dos.writeShort(1); dos.writeShort(1); dos.writeInt(60); dos.writeShort(4)
+            dos.writeByte(1); dos.writeByte(1); dos.writeByte(1); dos.writeByte(1)
+        }.toByteArray()
+        assertEquals("1.1.1.1", engine.extractFirstIpv4FromDnsResponse(mixedClass, mixedClass.size, expectedTxId = 0x3333))
+    }
+
+    @Test
+    fun udpDnsQuerySkipsStrayMismatchedTxIdAndResolvesValidAaaaResponse() {
+        val serverSocket = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
+        val serverPort = serverSocket.localPort
+
+        val serverThread = thread(start = true) {
+            runCatching {
+                serverSocket.soTimeout = 4000
+                repeat(2) {
+                    val reqBuf = ByteArray(512)
+                    val reqPkt = DatagramPacket(reqBuf, reqBuf.size)
+                    serverSocket.receive(reqPkt)
+
+                    val txId = ((reqBuf[0].toInt() and 0xFF) shl 8) or (reqBuf[1].toInt() and 0xFF)
+                    val qTypeOffset = reqPkt.length - 4
+                    val qType = ((reqBuf[qTypeOffset].toInt() and 0xFF) shl 8) or (reqBuf[qTypeOffset + 1].toInt() and 0xFF)
+                    val questionSection = reqBuf.copyOfRange(12, reqPkt.length)
+
+                    // First send a stray packet with wrong TxID before the legitimate reply
+                    val stray = ByteArrayOutputStream().apply {
+                        val dos = DataOutputStream(this)
+                        dos.writeShort((txId xor 0x00FF) and 0xFFFF)
+                        dos.writeShort(0x8180)
+                        dos.writeShort(1); dos.writeShort(0); dos.writeShort(0); dos.writeShort(0)
+                        dos.write(questionSection)
+                    }.toByteArray()
+                    serverSocket.send(DatagramPacket(stray, stray.size, reqPkt.address, reqPkt.port))
+
+                    // Now send the legitimate response
+                    val resp = ByteArrayOutputStream().apply {
+                        val dos = DataOutputStream(this)
+                        dos.writeShort(txId)
+                        dos.writeShort(0x8180)
+                        dos.writeShort(1)
+                        if (qType == NetworkDiagnosticsEngine.DNS_TYPE_A) {
+                            dos.writeShort(0); dos.writeShort(0); dos.writeShort(0)
+                            dos.write(questionSection)
+                        } else {
+                            dos.writeShort(1); dos.writeShort(0); dos.writeShort(0)
+                            dos.write(questionSection)
+                            dos.writeShort(0xC00C)
+                            dos.writeShort(NetworkDiagnosticsEngine.DNS_TYPE_AAAA)
+                            dos.writeShort(1)
+                            dos.writeInt(300)
+                            dos.writeShort(16)
+                            dos.write(
+                                byteArrayOf(
+                                    0x20, 0x01, 0x48, 0x60,
+                                    0x48, 0x60, 0x00, 0x00,
+                                    0x00, 0x00, 0x00, 0x00,
+                                    0x00, 0x00, 0x88.toByte(), 0x88.toByte()
+                                )
+                            )
+                        }
+                    }.toByteArray()
+                    serverSocket.send(DatagramPacket(resp, resp.size, reqPkt.address, reqPkt.port))
+                }
+            }
+        }
+
+        try {
+            val engine = NetworkDiagnosticsEngine()
+            val (ip, latencyMs) = engine.queryUdpDnsWithIpv6Fallback(
+                dnsServerIp = "127.0.0.1",
+                domain = "ipv6.google.com",
+                timeoutMs = 1500,
+                port = serverPort
+            )
+            assertEquals("2001:4860:4860::8888", ip)
+            assertTrue((latencyMs ?: 0L) >= 1L)
+        } finally {
+            serverSocket.close()
+            serverThread.join(1000)
+        }
+    }
+
+    @Test
+    fun udpDnsQueryDoesNotFallbackToAaaaOnServfail() {
+        val serverSocket = DatagramSocket(0, InetAddress.getByName("127.0.0.1"))
+        val serverPort = serverSocket.localPort
+        var queryCount = 0
+
+        val serverThread = thread(start = true) {
+            runCatching {
+                serverSocket.soTimeout = 1000
+                val reqBuf = ByteArray(512)
+                val reqPkt = DatagramPacket(reqBuf, reqBuf.size)
+                serverSocket.receive(reqPkt)
+                queryCount++
+
+                val txId = ((reqBuf[0].toInt() and 0xFF) shl 8) or (reqBuf[1].toInt() and 0xFF)
+                val questionSection = reqBuf.copyOfRange(12, reqPkt.length)
+                val resp = ByteArrayOutputStream().apply {
+                    val dos = DataOutputStream(this)
+                    dos.writeShort(txId)
+                    dos.writeShort(0x8182) // RCODE = 2 (SERVFAIL)
+                    dos.writeShort(1); dos.writeShort(0); dos.writeShort(0); dos.writeShort(0)
+                    dos.write(questionSection)
+                }.toByteArray()
+                serverSocket.send(DatagramPacket(resp, resp.size, reqPkt.address, reqPkt.port))
+            }
+        }
+
+        try {
+            val engine = NetworkDiagnosticsEngine()
+            val (ip, latencyMs) = engine.queryUdpDnsWithIpv6Fallback(
+                dnsServerIp = "127.0.0.1",
+                domain = "broken.example",
                 timeoutMs = 1500,
                 port = serverPort
             )

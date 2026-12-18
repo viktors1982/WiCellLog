@@ -34,6 +34,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -109,15 +110,19 @@ fun WiCellNavHost(container: AppContainer) {
             hasLocationPermission = locGranted
             if (locGranted) {
                 container.locationProvider.startUpdates()
-                shouldRefresh = true
+            } else {
+                container.locationProvider.stopUpdates()
             }
+            shouldRefresh = true
         }
         if (phoneGranted != hasPhoneStatePermission) {
             hasPhoneStatePermission = phoneGranted
             if (phoneGranted) {
                 container.cellularEngine.startDisplayInfoListener()
-                shouldRefresh = true
+            } else {
+                container.cellularEngine.stopDisplayInfoListeners()
             }
+            shouldRefresh = true
         } else if (phoneGranted) {
             // Keep per-SIM DisplayInfoListeners synced if SIM/eSIM state changed while backgrounded
             container.cellularEngine.startDisplayInfoListener()
@@ -141,9 +146,13 @@ fun WiCellNavHost(container: AppContainer) {
         hasPhoneStatePermission = phoneGranted
         if (locGranted) {
             container.locationProvider.startUpdates()
+        } else {
+            container.locationProvider.stopUpdates()
         }
         if (phoneGranted) {
             container.cellularEngine.startDisplayInfoListener()
+        } else {
+            container.cellularEngine.stopDisplayInfoListeners()
         }
         if (locGranted || phoneGranted) {
             viewModel.refreshNow()
@@ -153,7 +162,7 @@ fun WiCellNavHost(container: AppContainer) {
     LaunchedEffect(statusBanner) {
         val msg = statusBanner
         if (msg != null) {
-            snackbarHostState.showSnackbar(msg)
+            snackbarHostState.showSnackbar(msg.resolve(context))
             viewModel.clearStatusBanner()
         }
     }
@@ -208,7 +217,13 @@ fun WiCellNavHost(container: AppContainer) {
                             }
                         },
                         icon = { Icon(dest.icon, contentDescription = stringResource(dest.labelRes)) },
-                        label = { Text(stringResource(dest.labelRes), maxLines = 1) }
+                        label = {
+                            Text(
+                                stringResource(dest.labelRes),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     )
                 }
             }

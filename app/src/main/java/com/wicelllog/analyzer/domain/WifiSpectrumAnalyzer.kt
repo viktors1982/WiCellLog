@@ -3,6 +3,7 @@ package com.wicelllog.analyzer.domain
 import com.wicelllog.analyzer.data.model.ChannelScore
 import com.wicelllog.analyzer.data.model.MeshGroup
 import com.wicelllog.analyzer.data.model.RogueApFinding
+import com.wicelllog.analyzer.data.model.RogueApFindingType
 import com.wicelllog.analyzer.data.model.SecurityAuditSummary
 import com.wicelllog.analyzer.data.model.WifiBand
 import com.wicelllog.analyzer.data.model.WifiScanAp
@@ -161,7 +162,8 @@ object WifiSpectrumAnalyzer {
                         ssid = ssid,
                         reason = "Mixed encryption on same SSID (secure AP + Open/WEP/WPA AP) — possible Evil Twin",
                         severity = "HIGH",
-                        affectedBssids = group.map { it.bssid }
+                        affectedBssids = group.map { it.bssid },
+                        type = RogueApFindingType.MIXED_ENCRYPTION
                     )
                 }
 
@@ -170,11 +172,14 @@ object WifiSpectrumAnalyzer {
                     .filter { it.isNotBlank() && !it.startsWith("Unknown") && !it.startsWith("Randomized") }
                     .toSet()
                 if (knownVendors.size >= 2) {
+                    val vendorList = knownVendors.sorted()
                     rogueFindings += RogueApFinding(
                         ssid = ssid,
-                        reason = "Multiple OUI vendors (${knownVendors.joinToString(", ")}) broadcasting identical SSID",
+                        reason = "Multiple OUI vendors (${vendorList.joinToString(", ")}) broadcasting identical SSID",
                         severity = "MEDIUM",
-                        affectedBssids = group.map { it.bssid }
+                        affectedBssids = group.map { it.bssid },
+                        type = RogueApFindingType.MULTIPLE_VENDORS,
+                        vendors = vendorList
                     )
                 }
             }
@@ -186,7 +191,8 @@ object WifiSpectrumAnalyzer {
                 ssid = ap.ssid.ifBlank { "<Hidden>" },
                 reason = "Deprecated WEP encryption is trivially crackable",
                 severity = "HIGH",
-                affectedBssids = listOf(ap.bssid)
+                affectedBssids = listOf(ap.bssid),
+                type = RogueApFindingType.DEPRECATED_WEP
             )
         }
 

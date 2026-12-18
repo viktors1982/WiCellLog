@@ -2,6 +2,7 @@ package com.wicelllog.analyzer.network
 
 import android.net.TrafficStats
 import com.wicelllog.analyzer.data.model.BottleneckResult
+import com.wicelllog.analyzer.data.model.BottleneckStatus
 import com.wicelllog.analyzer.data.model.DnsBenchmarkResult
 import com.wicelllog.analyzer.data.model.PingSample
 import com.wicelllog.analyzer.data.model.PortScanResult
@@ -20,6 +21,7 @@ import java.io.DataOutputStream
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.HttpURLConnection
+import java.net.IDN
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -188,13 +190,37 @@ class NetworkDiagnosticsEngine {
             val gwAvg = gwSamples.mapNotNull { it.rttMs }.takeIf { it.isNotEmpty() }?.average()
             val wanAvg = wanSamples.mapNotNull { it.rttMs }.takeIf { it.isNotEmpty() }?.average()
 
-            val (verdict, isLocal) = when {
-                gatewayIp.isBlank() -> "No Wi-Fi Gateway — measuring direct cellular WAN (${wanAvg?.let { "%.1f ms".format(Locale.US, it) } ?: "unreachable"})" to false
-                gwAvg == null -> "Local router unreachable — check Wi-Fi link or AP congestion" to true
-                wanAvg == null -> "Router responds (${"%.1f".format(Locale.US, gwAvg)} ms) but WAN is down — ISP / modem issue" to false
-                gwAvg > 25.0 && gwAvg > wanAvg * 0.45 -> "High local Wi-Fi latency (${"%.1f".format(Locale.US, gwAvg)} ms to router) — Wi-Fi interference / weak signal" to true
-                wanAvg - gwAvg > 60.0 -> "Clean Wi-Fi (${"%.1f".format(Locale.US, gwAvg)} ms), slow WAN (${"%.1f".format(Locale.US, wanAvg)} ms) — ISP / backhaul lag" to false
-                else -> "Healthy path: Local ${"%.1f".format(Locale.US, gwAvg)} ms • WAN ${"%.1f".format(Locale.US, wanAvg)} ms" to false
+            val (verdict, isLocal, status) = when {
+                gatewayIp.isBlank() -> Triple(
+                    "No Wi-Fi Gateway — measuring direct cellular WAN (${wanAvg?.let { "%.1f ms".format(Locale.US, it) } ?: "unreachable"})",
+                    false,
+                    BottleneckStatus.NO_WIFI_GATEWAY
+                )
+                gwAvg == null -> Triple(
+                    "Local router unreachable — check Wi-Fi link or AP congestion",
+                    true,
+                    BottleneckStatus.GATEWAY_UNREACHABLE
+                )
+                wanAvg == null -> Triple(
+                    "Router responds (${"%.1f".format(Locale.US, gwAvg)} ms) but WAN is down — ISP / modem issue",
+                    false,
+                    BottleneckStatus.WAN_DOWN
+                )
+                gwAvg > 25.0 && gwAvg > wanAvg * 0.45 -> Triple(
+                    "High local Wi-Fi latency (${"%.1f".format(Locale.US, gwAvg)} ms to router) — Wi-Fi interference / weak signal",
+                    true,
+                    BottleneckStatus.HIGH_LOCAL_WIFI_LATENCY
+                )
+                wanAvg - gwAvg > 60.0 -> Triple(
+                    "Clean Wi-Fi (${"%.1f".format(Locale.US, gwAvg)} ms), slow WAN (${"%.1f".format(Locale.US, wanAvg)} ms) — ISP / backhaul lag",
+                    false,
+                    BottleneckStatus.SLOW_WAN_BACKHAUL
+                )
+                else -> Triple(
+                    "Healthy path: Local ${"%.1f".format(Locale.US, gwAvg)} ms • WAN ${"%.1f".format(Locale.US, wanAvg)} ms",
+                    false,
+                    BottleneckStatus.HEALTHY
+                )
             }
 
             BottleneckResult(
@@ -203,7 +229,8 @@ class NetworkDiagnosticsEngine {
                 wanTarget = wanTarget,
                 wanAvgMs = wanAvg,
                 verdict = verdict,
-                isLocalBottleneck = isLocal
+                isLocalBottleneck = isLocal,
+                status = status
             )
         }
 
@@ -216,10 +243,11 @@ class NetworkDiagnosticsEngine {
             val cleanDomain = domain.trim().ifBlank { "example.com" }
             val results = mutableListOf<DnsBenchmarkResult>()
 
-            // System DNS (supports both IPv4 A and IPv6 AAAA via OS resolver)
+            // System DNS (supports both IPv4 A and IPv6 AAAA via OS resolver, including IDN/Punycode)
+            val asciiDomain = runCatching { IDN.toASCII(cleanDomain, IDN.ALLOW_UNASSIGNED) }.getOrNull() ?: cleanDomain
             val sysStart = System.nanoTime()
             val sysIp = runCatching {
-                val addr = InetAddress.getByName(cleanDomain)
+                val addr = InetAddress.getByName(asciiDomain)
                 val raw = addr.address
                 if (raw.size == 16) formatIpv6Address(raw) else addr.hostAddress
             }.getOrNull()
@@ -263,10 +291,17 @@ class NetworkDiagnosticsEngine {
     )
 
     internal fun buildDnsQueryPacket(domain: String, qType: Int, txId: Int): ByteArray? {
-        val labels = domain.trim().trimEnd('.').split(".").filter { it.isNotEmpty() }
-        if (labels.isEmpty() || labels.any { it.toByteArray(Charsets.US_ASCII).size !in 1..63 }) {
-            return null
-        }
+        val trimmed = domain.trim().trimEnd('.')
+        if (trimmed.isEmpty()) return null
+        val ascii = runCatching { IDN.toASCII(trimmed, IDN.ALLOW_UNASSIGNED) }.getOrNull() ?: return null
+        val labels = ascii.split(".")
+        if (labels.isEmpty() || labels.any { it.isEmpty() }) return null
+        val encodedLabels = labels.map { it.toByteArray(Charsets.US_ASCII) }
+        if (encodedLabels.any { it.size !in 1..63 }) return null
+        // RFC 1035 §2.3.4: maximum QNAME wire length including length octets and root 0x00 is 255 bytes
+        val totalWireLength = encodedLabels.sumOf { 1 + it.size } + 1
+        if (totalWireLength > 255) return null
+
         val baos = ByteArrayOutputStream()
         val dos = DataOutputStream(baos)
         dos.writeShort(txId and 0xFFFF) // Random Tx ID
@@ -275,8 +310,7 @@ class NetworkDiagnosticsEngine {
         dos.writeShort(0)               // ANCOUNT
         dos.writeShort(0)               // NSCOUNT
         dos.writeShort(0)               // ARCOUNT
-        for (label in labels) {
-            val bytes = label.toByteArray(Charsets.US_ASCII)
+        for (bytes in encodedLabels) {
             dos.writeByte(bytes.size)
             dos.write(bytes)
         }
@@ -287,8 +321,8 @@ class NetworkDiagnosticsEngine {
     }
 
     /**
-     * Queries a UDP DNS resolver for TYPE A first; if the resolver returns a valid non-NXDOMAIN
-     * response with no IPv4 record (e.g. an IPv6-only domain), falls back to a TYPE AAAA query.
+     * Queries a UDP DNS resolver for TYPE A first; if the resolver returns a valid NOERROR NODATA
+     * response with no IPv4 record (e.g. an IPv6-only domain per RFC 4074), falls back to a TYPE AAAA query.
      */
     internal fun queryUdpDnsWithIpv6Fallback(
         dnsServerIp: String,
@@ -300,7 +334,7 @@ class NetworkDiagnosticsEngine {
         if (aResp.resolvedIp != null) {
             return aResp.resolvedIp to aResp.latencyMs
         }
-        if (!aResp.receivedValidResponse || aResp.rcode == DNS_RCODE_NXDOMAIN) {
+        if (!aResp.receivedValidResponse || aResp.rcode != DNS_RCODE_NOERROR) {
             return null to null
         }
         val aaaaResp = queryUdpDnsRecord(dnsServerIp, domain, DNS_TYPE_AAAA, timeoutMs, port)
@@ -324,35 +358,46 @@ class NetworkDiagnosticsEngine {
 
         return runCatching {
             DatagramSocket().use { socket ->
-                socket.soTimeout = timeoutMs
                 val addr = InetAddress.getByName(dnsServerIp)
+                // Connect UDP socket to peer so the kernel filters out unrelated stray packets
+                socket.connect(addr, port)
+                val safeTimeoutMs = timeoutMs.coerceAtLeast(100)
                 val startNs = System.nanoTime()
-                socket.send(DatagramPacket(query, query.size, addr, port))
-                val respBuf = ByteArray(1024)
-                val respPacket = DatagramPacket(respBuf, respBuf.size)
-                socket.receive(respPacket)
-                val elapsedMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
+                val deadlineNs = startNs + safeTimeoutMs * 1_000_000L
+                socket.send(DatagramPacket(query, query.size))
 
-                if (respPacket.length < 12) {
-                    return@runCatching UdpDnsResponse(null, null, receivedValidResponse = false, rcode = null)
+                val respBuf = ByteArray(1024)
+                while (true) {
+                    val remainingMs = ((deadlineNs - System.nanoTime()) / 1_000_000L).toInt()
+                    if (remainingMs <= 0) {
+                        return@runCatching UdpDnsResponse(null, null, receivedValidResponse = false, rcode = null)
+                    }
+                    socket.soTimeout = remainingMs
+                    val respPacket = DatagramPacket(respBuf, respBuf.size)
+                    socket.receive(respPacket)
+                    if (respPacket.length < 12) continue
+                    val isResponse = (respPacket.data[2].toInt() and 0x80) != 0
+                    if (!isResponse) continue
+                    val respTxId = ((respPacket.data[0].toInt() and 0xFF) shl 8) or (respPacket.data[1].toInt() and 0xFF)
+                    if (respTxId != txId) continue
+
+                    val elapsedMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
+                    val rcode = respPacket.data[3].toInt() and 0x0F
+                    val resolved = extractFirstIpFromDnsResponse(
+                        data = respPacket.data,
+                        length = respPacket.length,
+                        expectedTxId = txId,
+                        allowedTypes = setOf(qType)
+                    )
+                    return@runCatching UdpDnsResponse(
+                        resolvedIp = resolved,
+                        latencyMs = if (resolved != null) elapsedMs else null,
+                        receivedValidResponse = true,
+                        rcode = rcode
+                    )
                 }
-                val respTxId = ((respPacket.data[0].toInt() and 0xFF) shl 8) or (respPacket.data[1].toInt() and 0xFF)
-                if (respTxId != txId) {
-                    return@runCatching UdpDnsResponse(null, null, receivedValidResponse = false, rcode = null)
-                }
-                val rcode = respPacket.data[3].toInt() and 0x0F
-                val resolved = extractFirstIpFromDnsResponse(
-                    data = respPacket.data,
-                    length = respPacket.length,
-                    expectedTxId = txId,
-                    allowedTypes = setOf(qType)
-                )
-                UdpDnsResponse(
-                    resolvedIp = resolved,
-                    latencyMs = if (resolved != null) elapsedMs else null,
-                    receivedValidResponse = true,
-                    rcode = rcode
-                )
+                @Suppress("UNREACHABLE_CODE")
+                UdpDnsResponse(null, null, receivedValidResponse = false, rcode = null)
             }
         }.getOrElse {
             UdpDnsResponse(null, null, receivedValidResponse = false, rcode = null)
@@ -398,11 +443,13 @@ class NetworkDiagnosticsEngine {
         expectedTxId: Int? = null,
         allowedTypes: Set<Int> = setOf(DNS_TYPE_A, DNS_TYPE_AAAA)
     ): String? {
-        if (length < 12) return null
+        if (length < 12 || length > data.size) return null
         if (expectedTxId != null) {
             val respTxId = ((data[0].toInt() and 0xFF) shl 8) or (data[1].toInt() and 0xFF)
             if (respTxId != expectedTxId) return null
         }
+        // QR bit (MSB of flags byte 2) must be 1 for DNS response packets
+        if ((data[2].toInt() and 0x80) == 0) return null
         val rcode = data[3].toInt() and 0x0F
         if (rcode != DNS_RCODE_NOERROR) return null
         val qdCount = ((data[4].toInt() and 0xFF) shl 8) or (data[5].toInt() and 0xFF)
@@ -416,34 +463,43 @@ class NetworkDiagnosticsEngine {
                 safety++
                 val len = data[pos].toInt() and 0xFF
                 if (len == 0) return pos + 1
-                if ((len and 0xC0) == 0xC0) {
-                    return if (pos + 2 <= length) pos + 2 else length
+                val topBits = len and 0xC0
+                if (topBits == 0xC0) {
+                    return if (pos + 2 <= length) pos + 2 else -1
+                }
+                if (topBits != 0) {
+                    // Reserved/invalid label bits (01 or 10)
+                    return -1
                 }
                 pos += 1 + len
             }
-            return length
+            return -1
         }
 
         var pos = 12
         for (q in 0 until qdCount) {
             pos = skipDnsName(pos)
+            if (pos < 0 || pos + 4 > length) return null
             pos += 4 // QTYPE + QCLASS
-            if (pos > length) return null
         }
 
-        // Parse answer records looking for TYPE A (1, 4 bytes) or TYPE AAAA (28, 16 bytes)
+        // Parse answer records looking for CLASS IN, TYPE A (1, 4 bytes) or TYPE AAAA (28, 16 bytes)
         for (i in 0 until anCount) {
             if (pos >= length) break
             pos = skipDnsName(pos)
-            if (pos + 10 > length) break
+            if (pos < 0 || pos + 10 > length) break
             val type = ((data[pos].toInt() and 0xFF) shl 8) or (data[pos + 1].toInt() and 0xFF)
+            val rdClass = ((data[pos + 2].toInt() and 0xFF) shl 8) or (data[pos + 3].toInt() and 0xFF)
             val rdLength = ((data[pos + 8].toInt() and 0xFF) shl 8) or (data[pos + 9].toInt() and 0xFF)
             pos += 10
-            if (type == DNS_TYPE_A && DNS_TYPE_A in allowedTypes && rdLength == 4 && pos + 4 <= length) {
-                return "${data[pos].toInt() and 0xFF}.${data[pos + 1].toInt() and 0xFF}.${data[pos + 2].toInt() and 0xFF}.${data[pos + 3].toInt() and 0xFF}"
-            }
-            if (type == DNS_TYPE_AAAA && DNS_TYPE_AAAA in allowedTypes && rdLength == 16 && pos + 16 <= length) {
-                return formatIpv6Address(data, pos)
+            if (pos + rdLength > length) break
+            if (rdClass == DNS_CLASS_IN) {
+                if (type == DNS_TYPE_A && DNS_TYPE_A in allowedTypes && rdLength == 4) {
+                    return "${data[pos].toInt() and 0xFF}.${data[pos + 1].toInt() and 0xFF}.${data[pos + 2].toInt() and 0xFF}.${data[pos + 3].toInt() and 0xFF}"
+                }
+                if (type == DNS_TYPE_AAAA && DNS_TYPE_AAAA in allowedTypes && rdLength == 16) {
+                    return formatIpv6Address(data, pos)
+                }
             }
             pos += rdLength
         }
@@ -454,6 +510,7 @@ class NetworkDiagnosticsEngine {
      * Formats 16 raw IPv6 bytes into canonical RFC 5952 compressed lowercase text.
      */
     internal fun formatIpv6Address(data: ByteArray, offset: Int = 0): String {
+        require(offset >= 0 && offset + 16 <= data.size) { "IPv6 address requires 16 bytes from offset $offset" }
         val hextets = IntArray(8) { i ->
             val idx = offset + i * 2
             ((data[idx].toInt() and 0xFF) shl 8) or (data[idx + 1].toInt() and 0xFF)
@@ -552,6 +609,5 @@ class NetworkDiagnosticsEngine {
         internal const val DNS_TYPE_AAAA = 28
         private const val DNS_CLASS_IN = 1
         private const val DNS_RCODE_NOERROR = 0
-        private const val DNS_RCODE_NXDOMAIN = 3
     }
 }

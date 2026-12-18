@@ -19,6 +19,7 @@ import androidx.lifecycle.lifecycleScope
 import com.wicelllog.analyzer.MainActivity
 import com.wicelllog.analyzer.R
 import com.wicelllog.analyzer.WiCellLogApp
+import com.wicelllog.analyzer.util.AppLocaleManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -37,6 +38,10 @@ class RfMonitorService : LifecycleService() {
     private var hudOverlay: FloatingRfHudOverlay? = null
     private var isRecordingSession: Boolean = false
     private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    override fun attachBaseContext(newBase: Context) {
+        super.attachBaseContext(AppLocaleManager.wrapContext(newBase))
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -113,12 +118,12 @@ class RfMonitorService : LifecycleService() {
                 val cellPart = if (cell != null) {
                     "${cell.generation.shortLabel} ${cell.bandInfo.bandName} ${cell.primarySignalDbm}dBm"
                 } else {
-                    "Cell N/A"
+                    getString(R.string.hud_cell_na)
                 }
                 val wifiPart = if (wifi.isConnected) {
                     "Wi-Fi ${wifi.band.label} ${wifi.rssiDbm}dBm"
                 } else {
-                    "Wi-Fi Off"
+                    getString(R.string.hud_wifi_off)
                 }
                 val summary = "$cellPart • $wifiPart"
 
@@ -161,6 +166,7 @@ class RfMonitorService : LifecycleService() {
         repo.setMonitorServiceRunning(false)
         if (!repo.isAppInForeground.value) {
             repo.locationProvider.stopUpdates()
+            repo.cellularEngine.stopDisplayInfoListeners()
         }
         if (repo.activeSessionId.value != null) {
             cleanupScope.launch {

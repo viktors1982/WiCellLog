@@ -34,8 +34,8 @@
     <string name="live_throughput_title">Caurlaidība un aiztures avots</string>
     <string name="live_lag_check">Pārbaudīt lokālo pret WAN aizturi</string>
     <string name="live_lag_testing">Pārbauda maršrutētāja un WAN aizturi…</string>
-    <string name="live_drive_test_start">Sākt Drive-Test žurnālu</string>
-    <string name="live_drive_test_stop">Apturēt žurnālu</string>
+    <string name="live_drive_test_start">Sākt ierakstu</string>
+    <string name="live_drive_test_stop">Apturēt</string>
     <string name="live_hud_toggle">Peldošais RF HUD</string>
     <string name="live_hud_on">HUD IESL.</string>
     <string name="live_hud_off">HUD</string>
@@ -46,11 +46,23 @@
     <string name="cell_carrier_fallback">Operators</string>
     <string name="metric_band_ch">Josla / Kan.</string>
     <string name="metric_width">Platums</string>
+    <string name="metric_ip_gw">IP / Vārteja</string>
+    <string name="metric_enb_sec">eNB / Sekt.</string>
+    <string name="metric_cell_id">Šūnas ID</string>
+    <string name="metric_cell_id_full">Šūnas ID (CI/NCI)</string>
+    <string name="metric_enb_gnb_sec">eNB/gNB • Sekt.</string>
     <string name="metric_downlink">Lejupielāde (Rx)</string>
     <string name="metric_uplink">Augšupielāde (Tx)</string>
     <string name="metric_avg">Vid.</string>
     <string name="metric_jitter">Svārstības</string>
     <string name="metric_loss">Zudumi</string>
+    <string name="bottleneck_no_gw">Nav Wi-Fi vārtejas — tiešs mobilais WAN (%1$s)</string>
+    <string name="bottleneck_unreachable">nav sasniedzams</string>
+    <string name="bottleneck_gw_unreachable">Lokālais maršrutētājs nav sasniedzams — pārbaudi Wi-Fi vai AP noslodzi</string>
+    <string name="bottleneck_wan_down">Maršrutētājs atbild (%1$s ms), bet WAN nedarbojas — ISP / modema problēma</string>
+    <string name="bottleneck_high_local">Augsta lokālā Wi-Fi aizture (%1$s ms līdz maršrutētājam) — traucējumi vai vājš signāls</string>
+    <string name="bottleneck_slow_wan">Tīrs Wi-Fi (%1$s ms), lēns WAN (%2$s ms) — ISP / maģistrāles aizture</string>
+    <string name="bottleneck_healthy">Veselīgs savienojums: Lokālais %1$s ms • WAN %2$s ms</string>
 
     <!-- Wi-Fi Analyzer -->
     <string name="wifi_tab_spectrum">Spektrs</string>
@@ -85,9 +97,21 @@
     <string name="wifi_sec_clean">Pašreizējā skenēšanā nav atklātas Evil-Twin, jauktas šifrēšanas vai novecojušu WEP tīklu anomālijas.</string>
     <string name="wifi_sec_risky_aps">Atvērti / novecojuši / WPS piekļuves punkti</string>
     <string name="wifi_wps_on">WPS IESL.</string>
+    <string name="wifi_sec_level_owe">OWE (uzlabots atvērts)</string>
+    <string name="wifi_sec_level_wpa">WPA (novecojis)</string>
+    <string name="wifi_sec_level_wep">WEP (nedrošs)</string>
+    <string name="wifi_sec_level_open">Atvērts (nešifrēts)</string>
+    <string name="wifi_sec_level_unknown">Nezināms</string>
+    <string name="wifi_rogue_sev_high">AUGSTS</string>
+    <string name="wifi_rogue_sev_medium">VIDĒJS</string>
+    <string name="wifi_rogue_sev_low">ZEMS</string>
+    <string name="wifi_rogue_mixed_enc">Jaukta šifrēšana vienam SSID (drošs AP + atvērts/WEP/WPA AP) — iespējams Evil Twin</string>
+    <string name="wifi_rogue_multi_vendor">Vairāki OUI ražotāji (%1$s) pārraida vienādu SSID</string>
+    <string name="wifi_rogue_wep">Novecojusī WEP šifrēšana ir viegli uzlaužama</string>
     <string name="wifi_walk_meter_title">Reāllaika signāla līmeņa mērītājs</string>
     <string name="wifi_walk_add_spot">Atzīmēt telpu / punktu</string>
     <string name="wifi_walk_spot_hint">Punkta nosaukums (piem., Viesistaba)</string>
+    <string name="wifi_walk_default_spot">Punkts #%1$d</string>
     <string name="wifi_walk_recorded_title">Ierakstītie telpu mērījumi (%1$d)</string>
 
     <!-- Cell & Map -->
@@ -116,10 +140,17 @@
         <item quantity="other">%1$s, %2$s (%3$d mērījumi)</item>
     </plurals>
     <string name="map_nearby_tower_title">%1$s tornis CI %2$d</string>
+    <string name="map_nearby_tower_snippet">MCC/MNC %1$d/%2$d • LAC %3$d (%4$s)</string>
     <string name="map_serving_tower_title">Aktīvais tornis • %1$s</string>
     <string name="map_serving_tower_snippet">CI %1$d • LAC %2$d • Avots: %3$s</string>
     <string name="map_device_title">Tava ierīce</string>
     <string name="map_device_snippet">Precizitāte ±%1$d m (%2$s)</string>
+    <string name="cell_source_cache">Kešatmiņa</string>
+    <string name="cell_source_ocid_csv">OpenCelliD CSV</string>
+    <string name="cell_source_beacondb">BeaconDB</string>
+    <string name="cell_source_ocid_api">OpenCelliD API</string>
+    <string name="cell_source_rf_est">RF triangulācija</string>
+    <string name="cell_source_unknown">Nenoteikts</string>
 
     <!-- Network Tools -->
     <string name="tools_tab_lan">LAN skeneris</string>
@@ -154,6 +185,22 @@
     <string name="tools_dns_domain_hint">Domēns</string>
     <string name="tools_dns_race">DNS ātruma tests</string>
     <string name="tools_dns_failed">Neizdevās / Noildze</string>
+    <string name="tools_dns_system">Sistēmas DNS</string>
+    <string name="tools_dns_auto">Auto</string>
+    <string name="tools_dns_err">KĻŪDA</string>
+    <string name="lan_dev_router">Maršrutētājs / Vārteja</string>
+    <string name="lan_dev_this_device">Šī Android ierīce</string>
+    <string name="lan_dev_apple">Apple ierīce</string>
+    <string name="lan_dev_network_gear">Tīkla iekārta</string>
+    <string name="lan_dev_iot">Gudrā māja / IoT</string>
+    <string name="lan_dev_printer">Tīkla printeris</string>
+    <string name="lan_dev_camera">IP kamera / NVR</string>
+    <string name="lan_dev_nas">NAS / Krātuve</string>
+    <string name="lan_dev_tv">Viedais TV / Cast</string>
+    <string name="lan_dev_pc">Dators / Windows / SMB</string>
+    <string name="lan_dev_linux">Linux / Serveris</string>
+    <string name="lan_dev_web">Tīmekļa ierīce</string>
+    <string name="lan_dev_host">LAN ierīce</string>
     <string name="tools_wol_title">Wake-on-LAN (Magic Packet)</string>
     <string name="tools_wol_label_hint">Ierīces nosaukums (piem., Mājas NAS)</string>
     <string name="tools_wol_mac_hint">MAC adrese (AA:BB:CC:DD:EE:FF)</string>
@@ -183,7 +230,8 @@
     <string name="logs_export_csv">Eksportēt CSV</string>
     <string name="logs_export_json">Eksportēt JSON</string>
     <string name="logs_export_geojson">Eksportēt GeoJSON</string>
-    <string name="logs_export_kml">Eksportēt Google Earth KML</string>
+    <string name="logs_export_kml">Eksportēt KML</string>
+    <string name="logs_share_chooser">Kopīgot WiCellLog (%1$s)</string>
     <string name="logs_no_sessions">Vēl nav ierakstītu sesiju. Sāc Drive-Test žurnālu sadaļā Tiešraide.</string>
     <plurals name="logs_session_meta">
         <item quantity="zero">%1$s • %2$d mērījumu</item>
@@ -207,7 +255,7 @@
     <string name="settings_telemetry">Telemetrija un žurnāli</string>
     <string name="settings_interval">Mērījumu intervāls</string>
     <string name="settings_signal_alert">Vāja signāla brīdinājums</string>
-    <string name="settings_retention">Žurnālu glabāšana (dienas)</string>
+    <string name="settings_retention">Žurnālu glabāšana</string>
     <plurals name="settings_retention_value">
         <item quantity="zero">%1$s: %2$d dienu</item>
         <item quantity="one">%1$s: %2$d diena</item>
@@ -219,7 +267,7 @@
     <string name="settings_hud_clickthrough">Caurklikšķināms HUD</string>
     <string name="settings_tower_section">Mobilo torņu lokācija</string>
     <plurals name="settings_towers_cached">
-        <item quantity="zero">%1$d torņu saglabāti/importēti lokāli</item>
+        <item quantity="zero">%1$d torņu saglabāts/importēts lokāli</item>
         <item quantity="one">%1$d tornis saglabāts/importēts lokāli</item>
         <item quantity="other">%1$d torņi saglabāti/importēti lokāli</item>
     </plurals>
@@ -237,6 +285,48 @@
     <string name="notif_alert_title">WiCellLog RF brīdinājums</string>
     <string name="notif_action_stop">Apturēt</string>
     <string name="notif_action_hide_hud">Paslēpt HUD</string>
+    <string name="hud_cell_na">Tīkls N/A</string>
+    <string name="hud_wifi_off">Wi-Fi izsl.</string>
+
+    <!-- RF Events -->
+    <string name="event_low_signal_title">Vājš mobilā tīkla signāls (%1$d dBm)</string>
+    <string name="event_low_signal_alert">Vājš %1$s signāls: %2$d dBm (%3$s)</string>
+    <string name="event_cell_handoff_title">Torņa pārslēgšanās → CI %1$d</string>
+    <string name="event_gen_change_title">Tīkls %1$s → %2$s</string>
+    <string name="event_wifi_roam_title">Wi-Fi pārslēgšanās → %1$s</string>
+
+    <!-- Status Banners -->
+    <string name="banner_wifi_scan_triggered">Wi-Fi skenēšana sākta</string>
+    <string name="banner_wifi_scan_throttled">Android skenēšanas ierobežojums — rāda kešotos rezultātus</string>
+    <string name="banner_tower_resolving">Nosaka aktīvā torņa atrašanās vietu…</string>
+    <string name="banner_tower_located">Tornis noteikts ar %1$s (%2$s, %3$s)</string>
+    <string name="banner_tower_not_found">Tornis vēl nav atrasts — ieslēdz BeaconDB, importē OpenCelliD CSV vai pārvietojies</string>
+    <string name="banner_csv_importing">Importē OpenCelliD CSV…</string>
+    <string name="banner_csv_import_failed">Imports neizdevās: %1$s</string>
+    <plurals name="banner_csv_imported">
+        <item quantity="zero">Importēts %1$d torņu lokālajā bezsaistes DB</item>
+        <item quantity="one">Importēts %1$d tornis lokālajā bezsaistes DB</item>
+        <item quantity="other">Importēti %1$d torņi lokālajā bezsaistes DB</item>
+    </plurals>
+    <plurals name="banner_lan_hosts_found">
+        <item quantity="zero">Atrasts %1$d aktīvu LAN ierīču</item>
+        <item quantity="one">Atrasta %1$d aktīva LAN ierīce</item>
+        <item quantity="other">Atrastas %1$d aktīvas LAN ierīces</item>
+    </plurals>
+    <string name="banner_ports_invalid">Nav norādīti derīgi porti</string>
+    <plurals name="banner_port_scan_done">
+        <item quantity="zero">Portu skenēšana %1$s pabeigta: %2$d atvērtu portu</item>
+        <item quantity="one">Portu skenēšana %1$s pabeigta: %2$d atvērts ports</item>
+        <item quantity="other">Portu skenēšana %1$s pabeigta: %2$d atvērti porti</item>
+    </plurals>
+    <plurals name="banner_services_found">
+        <item quantity="zero">Atrasts %1$d mDNS / UPnP servisu</item>
+        <item quantity="one">Atrasts %1$d mDNS / UPnP serviss</item>
+        <item quantity="other">Atrasti %1$d mDNS / UPnP servisi</item>
+    </plurals>
+    <string name="banner_wol_sent">Magic Packet nosūtīts uz %1$s</string>
+    <string name="banner_wol_failed">Nederīga MAC adrese vai apraide neizdevās</string>
+    <string name="banner_export_failed">Eksports neizdevās: %1$s</string>
 
     <!-- Onboarding -->
     <string name="onboarding_skip">Izlaist</string>
