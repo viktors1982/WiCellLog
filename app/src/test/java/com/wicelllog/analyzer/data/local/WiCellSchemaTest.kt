@@ -123,4 +123,70 @@ class WiCellSchemaTest {
 
         assertEquals("MIGRATION_1_2 schema must match exported v2 schema exactly", freshV2Schema, migratedSchema)
     }
+
+    @Test
+    fun roomExportedV3SchemaAndMigration2To3MatchInRealSqlite() {
+        val v1File = File("schemas/com.wicelllog.analyzer.data.local.WiCellDatabase/1.json")
+        val v2File = File("schemas/com.wicelllog.analyzer.data.local.WiCellDatabase/2.json")
+        val v3File = File("schemas/com.wicelllog.analyzer.data.local.WiCellDatabase/3.json")
+        assertTrue("Room schema 3.json must be exported at ${v3File.absolutePath}", v3File.exists())
+
+        fun snapshotSchema(conn: java.sql.Connection): Map<String, String> {
+            val map = sortedMapOf<String, String>()
+            conn.createStatement().use { stmt ->
+                val rs = stmt.executeQuery("SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY type, name")
+                while (rs.next()) {
+                    map["${rs.getString(1)}:${rs.getString(2)}"] = rs.getString(3)
+                        .replace("IF NOT EXISTS ", "")
+                        .replace("`", "")
+                        .replace(Regex("\\s+"), " ")
+                        .trim()
+                }
+            }
+            return map
+        }
+
+        // 1. Fresh v3 DB from 3.json
+        val freshV3Schema = DriverManager.getConnection("jdbc:sqlite::memory:").use { conn ->
+            conn.createStatement().use { stmt ->
+                val count = executeRoomSchemaJson(v3File, stmt)
+                assertTrue("Expected >= 15 DDL statements in v3 schema, got $count", count >= 15)
+            }
+            snapshotSchema(conn)
+        }
+
+        // 2. Upgraded v2 DB + MIGRATION_2_3_STATEMENTS (preserving v2 rows)
+        val migratedFromV2 = DriverManager.getConnection("jdbc:sqlite::memory:").use { conn ->
+            conn.createStatement().use { stmt ->
+                executeRoomSchemaJson(v2File, stmt)
+                stmt.execute(
+                    """INSERT INTO watched_hosts (host, label, port, lastUp, lastRttMs, lastCheckedMs, totalChecks, upChecks, consecutiveFailures)
+                       VALUES ('1.1.1.1', 'Cloudflare', 0, 1, 11.2, 1750000000000, 3, 3, 0)"""
+                )
+                WiCellDatabase.MIGRATION_2_3_STATEMENTS.forEach { stmt.execute(it) }
+                stmt.execute(
+                    """INSERT INTO network_snapshots (label, timestampMs, wifiSsid, wifiBand, wifiChannel, wifiRssiDbm, wifiLinkMbps, cellGen, cellBand, cellRsrpDbm, cellSinrDb, pingAvgMs, pingJitterMs, pingLossPct, downloadMbps, uploadMbps, bufferbloatGrade, overallScore)
+                       VALUES ('After Ch149', 1750000000000, 'Home5G', '5 GHz', 149, -54, 866, '5G SA', 'n78', -86, 18, 12.4, 1.8, 0.0, 420.5, 95.0, 'A+', 94)"""
+                )
+                val rsWatch = stmt.executeQuery("SELECT COUNT(*) FROM watched_hosts")
+                assertTrue(rsWatch.next() && rsWatch.getInt(1) == 1)
+                val rsSnap = stmt.executeQuery("SELECT COUNT(*) FROM network_snapshots WHERE overallScore = 94")
+                assertTrue(rsSnap.next() && rsSnap.getInt(1) == 1)
+            }
+            snapshotSchema(conn)
+        }
+
+        // 3. Full v1 -> v2 -> v3 chained migration
+        val migratedFromV1 = DriverManager.getConnection("jdbc:sqlite::memory:").use { conn ->
+            conn.createStatement().use { stmt ->
+                executeRoomSchemaJson(v1File, stmt)
+                WiCellDatabase.MIGRATION_1_2_STATEMENTS.forEach { stmt.execute(it) }
+                WiCellDatabase.MIGRATION_2_3_STATEMENTS.forEach { stmt.execute(it) }
+            }
+            snapshotSchema(conn)
+        }
+
+        assertEquals("MIGRATION_2_3 schema must match exported v3 schema exactly", freshV3Schema, migratedFromV2)
+        assertEquals("Chained v1->v2->v3 schema must match exported v3 schema exactly", freshV3Schema, migratedFromV1)
+    }
 }

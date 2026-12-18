@@ -1,8 +1,12 @@
 package com.wicelllog.analyzer.domain
 
 import com.wicelllog.analyzer.data.local.CellTowerEntity
+import com.wicelllog.analyzer.data.local.KnownLanDeviceEntity
 import com.wicelllog.analyzer.data.local.RfSampleEntity
+import com.wicelllog.analyzer.data.model.CellCongestionEstimate
+import com.wicelllog.analyzer.data.model.CellTowerSnapshot
 import com.wicelllog.analyzer.data.model.DeviceGeoPoint
+import com.wicelllog.analyzer.data.model.WifiConnectionInfo
 import com.wicelllog.analyzer.data.model.WifiScanAp
 import java.io.Writer
 import java.time.Instant
@@ -34,7 +38,7 @@ object RfDataExporter {
         deviceGeo: DeviceGeoPoint?,
         writer: Writer
     ) {
-        writer.appendLine("WigleWifi-1.4,appRelease=2.0.0,model=Android,release=16,device=WiCellLog,display=WiCellLog,board=Android,brand=WiCellLog")
+        writer.appendLine("WigleWifi-1.4,appRelease=3.0.0,model=Android,release=16,device=WiCellLog,display=WiCellLog,board=Android,brand=WiCellLog")
         writer.appendLine("MAC,SSID,AuthMode,FirstSeen,Channel,RSSI,CurrentLatitude,CurrentLongitude,AltitudeMeters,AccuracyMeters,Type")
 
         val capsByBssid = scanAps.associate { it.bssid.uppercase(Locale.US) to it.capabilities.ifBlank { "[${it.security.label}]" } }
@@ -285,6 +289,51 @@ object RfDataExporter {
         writer.appendLine("</Document>")
         writer.appendLine("</kml>")
         writer.flush()
+    }
+
+    /**
+     * Feature #66: Exports discovered & watched LAN device inventory to RFC-4180 CSV
+     * for homelab documentation, DHCP reservations, or spreadsheet auditing.
+     */
+    fun exportLanInventoryCsv(devices: List<KnownLanDeviceEntity>, writer: Writer) {
+        writer.appendLine("device_key,ip_address,mac_address,hostname,custom_name,vendor,device_type,trusted,seen_count,first_seen_iso,last_seen_iso")
+        for (d in devices) {
+            writer.appendLine(
+                listOf(
+                    csvEscape(d.deviceKey),
+                    csvEscape(d.ipAddress),
+                    csvEscape(d.macAddress),
+                    csvEscape(d.hostname),
+                    csvEscape(d.customName),
+                    csvEscape(d.vendor),
+                    csvEscape(d.deviceType),
+                    d.isTrusted.toString(),
+                    d.seenCount.toString(),
+                    isoFormatter.format(Instant.ofEpochMilli(d.firstSeenMs)),
+                    isoFormatter.format(Instant.ofEpochMilli(d.lastSeenMs))
+                ).joinToString(",")
+            )
+        }
+        writer.flush()
+    }
+
+    /**
+     * Feature #66: Builds a clean JSON telemetry snapshot payload ready for Home Assistant webhooks,
+     * Node-RED, Grafana, or InfluxDB ingestion (strictly user-triggered).
+     */
+    fun buildHomelabTelemetryJson(
+        wifi: WifiConnectionInfo,
+        cell: CellTowerSnapshot?,
+        congestion: CellCongestionEstimate?,
+        lanDeviceCount: Int,
+        timestampMs: Long = System.currentTimeMillis()
+    ): String = buildString {
+        append("{")
+        append(""""source":"WiCellLog","version":"3.0.0","timestampMs":$timestampMs,"timestampIso":${jsonStr(isoFormatter.format(Instant.ofEpochMilli(timestampMs)))},""")
+        append(""""wifi":{"connected":${wifi.isConnected},"ssid":${jsonStr(wifi.ssid)},"bssid":${jsonStr(wifi.bssid)},"rssiDbm":${wifi.rssiDbm},"band":${jsonStr(wifi.band.label)},"channel":${wifi.channel},"widthMhz":${wifi.channelWidthMhz},"txMbps":${wifi.txLinkSpeedMbps},"rxMbps":${wifi.rxLinkSpeedMbps},"ip":${jsonStr(wifi.ipAddress)},"gateway":${jsonStr(wifi.gatewayIp)},"score":${wifi.qualityScore}},""")
+        append(""""cellular":{"connected":${cell != null},"operator":${jsonStr(cell?.operatorName.orEmpty())},"gen":${jsonStr(cell?.generation?.shortLabel.orEmpty())},"band":${jsonStr(cell?.bandInfo?.bandName.orEmpty())},"rsrpDbm":${cell?.primarySignalDbm ?: "null"},"rsrqDb":${cell?.rsrqDb ?: "null"},"sinrDb":${cell?.sinrDb ?: "null"},"ci":${cell?.ci ?: "null"},"pci":${cell?.pciOrPsc ?: "null"},"ntn":${cell?.isNonTerrestrialNetwork == true},"congestionLoadPct":${congestion?.loadPercent ?: "null"}},""")
+        append(""""lan":{"knownDeviceCount":$lanDeviceCount}""")
+        append("}")
     }
 
     private fun signalHexColor(dbm: Int): String = when {

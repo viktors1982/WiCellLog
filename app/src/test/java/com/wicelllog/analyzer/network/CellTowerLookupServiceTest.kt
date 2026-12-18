@@ -3,6 +3,7 @@ package com.wicelllog.analyzer.network
 import com.wicelllog.analyzer.data.local.CellTowerEntity
 import com.wicelllog.analyzer.data.local.KnownLanDeviceEntity
 import com.wicelllog.analyzer.data.local.LogSessionEntity
+import com.wicelllog.analyzer.data.local.NetworkSnapshotEntity
 import com.wicelllog.analyzer.data.local.RfEventEntity
 import com.wicelllog.analyzer.data.local.RfSampleEntity
 import com.wicelllog.analyzer.data.local.TowerObservationEntity
@@ -93,6 +94,10 @@ class CellTowerLookupServiceTest {
         override fun observeWatchedHosts(): Flow<List<WatchedHostEntity>> = flowOf(emptyList())
         override suspend fun getAllWatchedHosts(): List<WatchedHostEntity> = emptyList()
         override suspend fun deleteWatchedHost(host: String) = Unit
+        override suspend fun insertSnapshot(snapshot: NetworkSnapshotEntity): Long = 1L
+        override fun observeSnapshots(limit: Int): Flow<List<NetworkSnapshotEntity>> = flowOf(emptyList())
+        override suspend fun getAllSnapshots(): List<NetworkSnapshotEntity> = emptyList()
+        override suspend fun deleteSnapshot(id: Long) = Unit
     }
 
     @Test

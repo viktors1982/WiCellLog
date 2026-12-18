@@ -137,3 +137,29 @@ data class WatchedHostEntity(
     val upChecks: Int = 0,
     val consecutiveFailures: Int = 0
 )
+
+@Entity(
+    tableName = "network_snapshots",
+    indices = [Index(value = ["timestampMs"])]
+)
+data class NetworkSnapshotEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val label: String,
+    val timestampMs: Long,
+    val wifiSsid: String = "",
+    val wifiBand: String = "",
+    val wifiChannel: Int = 0,
+    val wifiRssiDbm: Int? = null,
+    val wifiLinkMbps: Int? = null,
+    val cellGen: String = "",
+    val cellBand: String = "",
+    val cellRsrpDbm: Int? = null,
+    val cellSinrDb: Int? = null,
+    val pingAvgMs: Double? = null,
+    val pingJitterMs: Double? = null,
+    val pingLossPct: Double? = null,
+    val downloadMbps: Double? = null,
+    val uploadMbps: Double? = null,
+    val bufferbloatGrade: String = "",
+    val overallScore: Int = 0
+)

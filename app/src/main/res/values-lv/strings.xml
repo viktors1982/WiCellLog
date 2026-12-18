@@ -567,4 +567,213 @@
         <item quantity="one">Brīdinājums: atklāta %1$d jauna nezināma LAN ierīce!</item>
         <item quantity="other">Brīdinājums: atklātas %1$d jaunas nezināmas LAN ierīces!</item>
     </plurals>
+
+    <!-- WiCellLog v3.0 Ultra Boost (#45–#66) -->
+    <!-- Pilna steka automātiskais tīkla optimizētājs (#65) -->
+    <string name="live_auto_opt_title">Auto tīkla optimizētājs</string>
+    <string name="live_auto_opt_subtitle">1 klikšķa pilna steka audits: Wi-Fi, Sticky-Client, vārteja, DNSSEC, STUN NAT un torņa noslodze.</string>
+    <string name="live_auto_opt_run">Veikt pilnu auditu</string>
+    <string name="live_auto_opt_running">Notiek pilna steka audits…</string>
+    <string name="live_auto_opt_wifi">Wi-Fi</string>
+    <string name="live_auto_opt_latency">Aizture</string>
+    <string name="live_auto_opt_dns">DNS</string>
+    <string name="live_auto_opt_cell">Mobilais</string>
+    <string name="opt_action_wifi_channel">Pārslēdz maršrutētāju uz brīvāku kanālu, lai mazinātu traucējumus.</string>
+    <string name="opt_action_wifi_5_6ghz">Pārej uz 5 GHz / 6 GHz joslu lielākam ātrumam un zemākai aizturei.</string>
+    <string name="opt_action_wifi_sticky">Konstatēts \"Sticky Client\" — pārslēdzies uz spēcīgāko tā paša SSID piekļuves punktu.</string>
+    <string name="opt_action_wifi_security">Izslēdz WPS un pārej uz WPA2/WPA3-SAE Wi-Fi šifrēšanu.</string>
+    <string name="opt_action_wifi_low_lat">Ieslēdz Android Wi-Fi zemas aiztures bloķēšanu sadaļā Wi-Fi → Optimizācija.</string>
+    <string name="opt_action_lan_lag">Augsta lokālā Wi-Fi aizture līdz maršrutētājam — pārvietojies tuvāk vai pārej uz 5/6 GHz.</string>
+    <string name="opt_action_wan_sqm">Konstatēts Bufferbloat — ieslēdz SQM / CAKE / fq_codel QoS maršrutētājā.</string>
+    <string name="opt_action_dns_private">Ieslēdz Android Privāto DNS (DoT: one.one.one.one vai dns.google).</string>
+    <string name="opt_action_dns_hijack">Iespējama DNS pārtveršana/nolaupīšana — nekavējoties pārej uz šifrētu DoT/DoH.</string>
+    <string name="opt_action_nat_strict">Konstatēts stingrais/simetriskais NAT — ieslēdz UPnP vai pieprasi publisku IP spēlēm.</string>
+    <string name="opt_action_cell_congestion">Mobilais tornis ir pārslogots — izmēģini citu joslu/operatoru vai Wi-Fi.</string>
+    <string name="opt_action_cell_antenna">Vājš mobilais pārklājums — izmanto antenas regulēšanas režīmu RSRP uzlabošanai.</string>
+    <string name="opt_action_all_optimal">Visi auditētie Wi-Fi, aiztures, DNS, NAT un mobilā tīkla rādītāji ir teicami!</string>
+
+    <!-- Wi-Fi Ultra optimizētājs (#45–#49) -->
+    <string name="wifi_tab_optimizer">Optimizācija</string>
+    <string name="wifi_qbss_chip">Noslodze %1$d%% (%2$d kl.)</string>
+    <string name="wifi_rtt_chip">802.11mc RTT</string>
+    <string name="wifi_opt_advisor_title">Wi-Fi regulēšanas un 6 GHz PSC padomnieks</string>
+    <string name="wifi_opt_advisor_subtitle">Konkrēti ieteikumi kanālam, joslas platumam, DFS, 6 GHz PSC, QBSS un ātrajai viesabonēšanai.</string>
+    <string name="wifi_opt_score_label">Optimizācija</string>
+    <string name="wifi_opt_best_ch">Labākais kan.</string>
+    <string name="wifi_opt_psc_label">6 GHz PSC</string>
+    <string name="wifi_opt_psc_ok">PSC OK</string>
+    <string name="wifi_opt_psc_warn">Nav PSC</string>
+    <string name="wifi_opt_no_issues">Pašreizējā Wi-Fi konfigurācija izskatās labi optimizēta.</string>
+
+    <string name="wifi_adv_24_40mhz">2.4 GHz izmanto %1$s platu kanālu — samazini uz 20 MHz, lai novērstu pārklāšanos.</string>
+    <string name="wifi_adv_24_nonstd">2.4 GHz kan. %1$s pārklājas ar kaimiņiem — pārej uz nepārklājošo kan. %2$s (1/6/11).</string>
+    <string name="wifi_adv_6_nonpsc">6 GHz kan. %1$s nav PSC (lēna meklēšana) — pārej uz PSC kan. %2$s.</string>
+    <string name="wifi_adv_5_dfs">5 GHz DFS kan. %1$s dalās ar radariem — pieejams tīrs ne-DFS kan. %2$s.</string>
+    <string name="wifi_adv_mesh_kvr">Vairāku AP Mesh tīklam (%1$s mezgli) trūkst 802.11k/v — ieslēdz ātro viesabonēšanu.</string>
+    <string name="wifi_adv_pmf">Ieslēdz PMF (802.11w) aizsardzībai pret atvienošanas uzbrukumiem.</string>
+    <string name="wifi_adv_wps">Izslēdz WPS maršrutētājā aizsardzībai pret PIN uzminēšanu.</string>
+    <string name="wifi_adv_qbss">Augsta AP ētera noslodze (%1$s, %2$s klienti) — pārej uz citu joslu vai kanālu.</string>
+    <string name="wifi_adv_sticky">Sticky Client: kaimiņu AP kanālā %1$s ir par %2$s spēcīgāks.</string>
+    <string name="wifi_adv_band_steer">Pieslēgts 2.4 GHz, kamēr pieejams %1$s tā paša SSID signāls (%2$s).</string>
+    <string name="wifi_adv_weak_sec">Vāja Wi-Fi šifrēšana (%1$s) — pārej uz WPA2/WPA3-SAE.</string>
+    <string name="wifi_adv_adj_int">Konstatēti %1$s blakuskanālu traucējošie AP ar destruktīvu pārklāšanos.</string>
+    <string name="wifi_adv_ch_change">Kanāls %1$s ir pārslogots — pārvieto maršrutētāju uz brīvāku kan. %2$s.</string>
+
+    <string name="wifi_sticky_title">Sticky-Client, joslu virzīšana un CCI/ACI</string>
+    <string name="wifi_sticky_subtitle">Atdala tā paša kanāla dalīšanu (CCI) no destruktīvas blakuskanālu pārklāšanās (ACI) un atrod labāku AP.</string>
+    <string name="wifi_sticky_cci">Tāds pats (CCI)</string>
+    <string name="wifi_sticky_aci">Blakus (ACI)</string>
+    <string name="wifi_sticky_qbss">QBSS noslodze</string>
+    <string name="wifi_sticky_status_disconnected">Nav Wi-Fi savienojuma</string>
+    <string name="wifi_sticky_status_optimal">Izvēlēts optimālais AP — bez Sticky-Client aiztures</string>
+    <string name="wifi_sticky_status_band_steer">Pieejama joslu virzīšana → %1$s kan. %2$d (%3$d dBm)</string>
+    <string name="wifi_sticky_status_detected">Sticky Client! Labāks AP: %1$s kan. %2$d (%3$d dBm, +%4$d dB)</string>
+    <string name="wifi_sticky_status_congested">AP ēters pārslogots — pārej uz %1$s kan. %2$d</string>
+
+    <string name="wifi_lowlat_title">Wi-Fi zemas aiztures režīms un A/B Jitter tests</string>
+    <string name="wifi_lowlat_subtitle">Izmanto Android WIFI_MODE_FULL_LOW_LATENCY, lai novērstu WLAN miega pauzes spēlēs un VoIP.</string>
+    <string name="wifi_lowlat_enable">Ieslēgt zemas aiztures bloķēšanu</string>
+    <string name="wifi_lowlat_active">Zemas aiztures bloķēšana AKTĪVA</string>
+    <string name="wifi_lowlat_bench">A/B Jitter salīdzinājums (IZSL. pret IESL.)</string>
+    <string name="wifi_lowlat_off">Izslēgts</string>
+    <string name="wifi_lowlat_on">Ieslēgts</string>
+    <string name="wifi_lowlat_delta">Izmaiņa</string>
+
+    <string name="wifi_rtt_title">802.11mc RTT attālums un sienu plānotājs</string>
+    <string name="wifi_rtt_subtitle">Aparatūras Time-of-Flight mērījums (ja atbalstīts) + ITU-R P.1238 iekštelpu sienu signāla modelis.</string>
+    <string name="wifi_rtt_scan">Mērīt 802.11mc RTT attālumu</string>
+    <string name="wifi_rtt_unsupported">Šī ierīce neatbalsta Android 802.11mc Wi-Fi RTT aparatūru.</string>
+    <string name="wifi_rtt_none">Tuvumā nav 802.11mc RTT piekļuves punktu (izmanto sienu kalkulatoru zemāk).</string>
+    <string name="wifi_wall_dist_hint">Attālums (m)</string>
+    <string name="wifi_wall_tx_hint">AP jauda (dBm)</string>
+    <string name="wifi_wall_drywall">Reģipsis</string>
+    <string name="wifi_wall_brick">Ķieģelis</string>
+    <string name="wifi_wall_concrete">Betons</string>
+    <string name="wifi_wall_floors">Stāvi</string>
+    <string name="wifi_wall_total_loss">Zudumi</string>
+    <string name="wifi_wall_wall_loss">Sienas/stāvi</string>
+    <string name="wifi_wall_est_rx">Prog. RSSI</string>
+
+    <!-- Rīku Ultra cilnes: DNS Pro, Spēles un tīmeklis, IPv6/BDP (#50–#59) -->
+    <string name="tools_tab_dns_pro">DNS Pro</string>
+    <string name="tools_tab_gaming_web">Spēles un Web</string>
+    <string name="tools_dns_inspect_title">Pilnais DNS ierakstu inspektors (dig)</string>
+    <string name="tools_dns_inspect_subtitle">UDP/TCP vaicājumi A, AAAA, MX, TXT, NS, CNAME, SOA, SRV, CAA un PTR ierakstiem ar DNSSEC AD.</string>
+    <string name="tools_dns_resolver_hint">DNS servera IP (piem., 1.1.1.1)</string>
+    <string name="tools_dns_query_btn">Pieprasīt ierakstu</string>
+    <string name="tools_dns_no_records">Netika atgriezts neviens ieraksts (%1$s).</string>
+
+    <string name="tools_edns_title">Šifrētā DNS sacensība (UDP pret DoT un DoH)</string>
+    <string name="tools_edns_subtitle">Salīdzina UDP:53, RFC 7858 TLS:853 (DoT) un RFC 8484 HTTPS:443 (DoH) ātrumu.</string>
+    <string name="tools_edns_run">Salīdzināt UDP / DoT / DoH</string>
+    <string name="tools_edns_fastest_dot">Ātrākais Android Privātais DNS (DoT): %1$s (%2$d ms)</string>
+
+    <string name="tools_dnshijack_title">DNS pārtveršanas, DNSSEC un noplūdes audits</string>
+    <string name="tools_dnshijack_subtitle">Pārbauda NXDOMAIN nolaupīšanu, 53. porta pārtveršanu pret DoH, DNSSEC AD un servera identitāti.</string>
+    <string name="tools_dnshijack_run">Veikt DNS drošības auditu</string>
+    <string name="dns_hijack_clean">Tīrs DNS — pārtveršana vai nolaupīšana nav konstatēta</string>
+    <string name="dns_hijack_nxdomain">BRĪDINĀJUMS: Konstatēta ISP NXDOMAIN nolaupīšana!</string>
+    <string name="dns_hijack_port53">BRĪDINĀJUMS: Konstatēta 53. porta UDP DNS pārtveršana!</string>
+    <string name="dns_hijack_nodnssec">Brīdinājums: DNSSEC validācija netika apstiprināta</string>
+    <string name="dns_hijack_inconclusive">Nav viennozīmīga rezultāta (bezsaistē vai bloķēts)</string>
+
+    <string name="tools_email_audit_title">Domēna un e-pasta audits (SPF / DMARC / CAA)</string>
+    <string name="tools_email_audit_subtitle">Pārbauda MX rezervēšanu, SPF stingrību, DMARC politiku, CAA un DNSSEC.</string>
+    <string name="tools_email_audit_run">Auditēt domēna drošību</string>
+
+    <string name="tools_stun_title">STUN RFC 5780 spēļu NAT klasifikators</string>
+    <string name="tools_stun_subtitle">Pārbauda 2 STUN serverus no viena UDP porta, nosakot Open, Cone vai simetrisko NAT.</string>
+    <string name="tools_stun_run">Noteikt spēļu NAT tipu</string>
+    <string name="tools_stun_local_port">Lokālais UDP :%1$d</string>
+
+    <string name="tools_burst_title">VoIP MOS (ITU-T G.107) un 50 pakešu stresa tests</string>
+    <string name="tools_burst_subtitle">Mēra P50/P95/P99 aiztures lēcienus, zudumu sērijas, R-faktoru un MOS (1.0–4.5).</string>
+    <string name="tools_burst_run">Sākt 50 pakešu stresa testu</string>
+    <string name="tools_burst_mos">VoIP MOS</string>
+    <string name="tools_burst_rfactor">R-faktors</string>
+    <string name="tools_burst_max_run">Maks. zud. sērija</string>
+
+    <string name="tools_waterfall_title">HTTP / HTTPS laika ūdenskritums un TTFB</string>
+    <string name="tools_waterfall_subtitle">Sadalījums: DNS, TCP savienojums, TLS, TTFB gaidīšana, pārsūtīšana un HTTP/3 Alt-Svc.</string>
+    <string name="tools_waterfall_url_hint">URL vai adrese (piem., https://cloudflare.com/)</string>
+    <string name="tools_waterfall_run">Mērīt HTTP ūdenskritumu</string>
+
+    <string name="tools_ntp_title">NTP (RFC 5905) pulksteņa nobīde un Stratum</string>
+    <string name="tools_ntp_subtitle">Mēra ierīces pulksteņa novirzi, Stratum un aizturi pret NTPv4 UDP:123 serveriem.</string>
+    <string name="tools_ntp_hint">NTP serveris (piem., time.cloudflare.com)</string>
+    <string name="tools_ntp_run">Pārbaudīt pulksteņa nobīdi</string>
+    <string name="tools_ntp_offset">Nobīde</string>
+    <string name="tools_ntp_stratum">Stratum</string>
+    <string name="tools_ntp_delay">Aizture</string>
+    <string name="tools_ntp_drift_warn">Nobīde &gt;500 ms var traucēt 2FA TOTP, TLS un WireGuard darbību!</string>
+
+    <string name="tools_bgp_title">BGP / ASN prefiksu un RPKI ROA inspektors</string>
+    <string name="tools_bgp_subtitle">Bez-atslēgas RIPEstat pārbaude: AS numurs, BGP CIDR prefikss, īpašnieks un RPKI statuss.</string>
+    <string name="tools_bgp_hint">IPv4 / IPv6 (tukšs = Publiskā IP / 1.1.1.1)</string>
+    <string name="tools_bgp_run">Pārbaudīt BGP un RPKI</string>
+
+    <string name="tools_ipv6_title">IPv6 CIDR, EUI-64 un TCP BDP kalkulators</string>
+    <string name="tools_ipv6_subtitle">Bezsaistes IPv6 prefiksu kalkulators, MAC → EUI-64 ģenerators un TCP loga (BDP) aprēķins.</string>
+    <string name="tools_ipv6_hint">IPv6 CIDR (piem., 2001:db8:abcd::1/64)</string>
+    <string name="tools_ipv6_calc">Aprēķināt IPv6</string>
+    <string name="tools_eui64_mac_hint">MAC adrese (piem., AA:BB:CC:DD:EE:FF)</string>
+    <string name="tools_eui64_btn">Ģenerēt EUI-64</string>
+    <string name="tools_bdp_bw_hint">Kanāls (Mbps)</string>
+    <string name="tools_bdp_rtt_hint">RTT (ms)</string>
+    <string name="tools_bdp_calc">Aprēķināt TCP BDP un logu</string>
+    <string name="tools_bdp_bdp">BDP</string>
+    <string name="tools_bdp_window">Iet. logs</string>
+    <string name="tools_bdp_cap64">64 KB griesti</string>
+
+    <!-- Mobilā tīkla Ultra cilnes (#60–#63) -->
+    <string name="cell_tab_optimize">Optimizācija</string>
+    <string name="cell_congestion_title">Torņa noslodzes un PRB novērtējums</string>
+    <string name="cell_congestion_subtitle">Atdala antenas pārklājumu (RSRP) no bāzes stacijas datplūsmas noslodzes (RSRQ/SINR).</string>
+    <string name="cell_cong_load">Novērt. noslodze</string>
+    <string name="cell_cong_clear">Brīvs / zema noslodze</string>
+    <string name="cell_cong_moderate">Vidēja noslodze</string>
+    <string name="cell_cong_congested">Pārslogots tornis</string>
+    <string name="cell_cong_interference">Traucējumu ierobežots</string>
+    <string name="cell_cong_coverage">Pārklājuma ierobežots</string>
+    <string name="cell_cong_unknown">Nepietiekami dati</string>
+    <string name="cell_ntn_satellite">AKTĪVS SATELĪTA NTN</string>
+    <string name="cell_ntn_terrestrial">Zemes tīkls</string>
+
+    <string name="cell_dualsim_title">Dual-SIM operatoru salīdzinājums</string>
+    <string name="cell_dualsim_subtitle">Vienlaicīgi nolasa abas aktīvās SIM kartes un iesaka ātrāko/tīrāko datu SIM.</string>
+    <string name="cell_dualsim_run">Salīdzināt aktīvās SIM</string>
+    <string name="cell_dualsim_recommended">Ieteicams: SIM %1$d (+%2$d p.)</string>
+
+    <string name="cell_stability_title">5G SA/NSA stabilitāte un Ping-Pong pārslēgšanās</string>
+    <string name="cell_stability_subtitle">Izseko A→B→A torņu lēkāšanu, 5G↔4G pārslēgšanās ātrumu un tehnoloģiju sadalījumu.</string>
+    <string name="cell_stability_score">Stabilitāte</string>
+    <string name="cell_stability_pingpong">Ping-Pong</string>
+    <string name="cell_stability_flaps">Pārsl./st.</string>
+    <string name="cell_stability_mix">Sadalījums: 5G SA %1$d%% • 5G NSA %2$d%% • 4G %3$d%% • 3G/2G %4$d%%</string>
+
+    <string name="cell_hata_title">COST-231 Hata āra izplatīšanās modelis</string>
+    <string name="cell_hata_subtitle">Āra mobilā tīkla signāla zudumu un RSRP prognoze pilsētai, piepilsētai un laukiem.</string>
+    <string name="cell_hata_urban">Pilsēta</string>
+    <string name="cell_hata_suburban">Piepilsēta</string>
+    <string name="cell_hata_rural">Lauki</string>
+    <string name="cell_hata_hb_hint">Torņa augstums (m)</string>
+    <string name="cell_hata_hm_hint">Ierīces augstums (m)</string>
+
+    <!-- Žurnālu Ultra: Pirms/Pēc momentuzņēmumi un Homelab Webhook (#64, #66) -->
+    <string name="logs_export_lan_csv">LAN saraksts CSV</string>
+    <string name="logs_homelab_share_json">Homelab JSON</string>
+    <string name="logs_snapshot_title">Pirms / Pēc optimizācijas momentuzņēmumi</string>
+    <string name="logs_snapshot_subtitle">Saglabā stāvokli pirms un pēc maršrutētāja vai antenas regulēšanas, lai redzētu precīzus dB/ms/Mbps ieguvumus.</string>
+    <string name="logs_snapshot_label_hint">Nosaukums (piem., Pēc 149. kan. un SQM)</string>
+    <string name="logs_snapshot_save">Saglabāt momentuzņēmumu</string>
+    <string name="logs_snapshot_before">Pirms</string>
+    <string name="logs_snapshot_after">Pēc</string>
+    <string name="logs_snapshot_diff_title">Izmaiņa: %1$s → %2$s</string>
+    <string name="banner_snapshot_saved">Tīkla bāzes momentuzņēmums saglabāts.</string>
+
+    <string name="logs_webhook_title">Homelab / Home Assistant Webhook</string>
+    <string name="logs_webhook_subtitle">Tikai pēc pieprasījuma: nosūta JSON telemetriju uz tavu lokālo Home Assistant / Grafana / Node-RED webhook adresi.</string>
+    <string name="logs_webhook_url_hint">Webhook URL (http://192.168.1.50:8123/api/webhook/…)</string>
+    <string name="logs_webhook_send">Nosūtīt datus</string>
+    <string name="logs_webhook_ok">Dati veiksmīgi nosūtīti (HTTP %1$d)</string>
 </resources>

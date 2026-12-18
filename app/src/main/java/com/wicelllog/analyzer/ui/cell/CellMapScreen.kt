@@ -121,6 +121,7 @@ fun CellMapScreen(viewModel: MainViewModel) {
     val subTabs = listOf(
         stringResource(R.string.cell_tab_map),
         stringResource(R.string.cell_tab_radio),
+        stringResource(R.string.cell_tab_optimize),
         stringResource(R.string.cell_tab_align),
         stringResource(R.string.cell_tab_db)
     )
@@ -328,6 +329,13 @@ fun CellMapScreen(viewModel: MainViewModel) {
                         }
                     }
 
+                    // Features #60 & #62: Tower Congestion & PRB Load Estimator + Satellite NTN Indicator
+                    cell?.let { serving ->
+                        item {
+                            CellCongestionAndNtnCard(serving = serving, neighbors = neighbors)
+                        }
+                    }
+
                     // Feature #40: 3GPP Carrier Aggregation & Peak PHY Throughput Estimator
                     cell?.let { serving ->
                         item {
@@ -435,10 +443,14 @@ fun CellMapScreen(viewModel: MainViewModel) {
             }
 
             2 -> {
-                CellAlignAndRfTab(viewModel = viewModel)
+                CellOptimizeTab(viewModel = viewModel)
             }
 
             3 -> {
+                CellAlignAndRfTab(viewModel = viewModel)
+            }
+
+            4 -> {
                 // LOCAL TOWERS DATABASE & OFFLINE OPENCELLID CSV IMPORT
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),

@@ -102,7 +102,28 @@ fun LogsScreen(viewModel: MainViewModel) {
                         modifier = Modifier.weight(1f)
                     ) { Text(stringResource(R.string.logs_export_report), maxLines = 1, overflow = TextOverflow.Ellipsis) }
                 }
+                Spacer(Modifier.height(8.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = { viewModel.exportAndShareLanInventoryCsv(context) },
+                        modifier = Modifier.weight(1f)
+                    ) { Text(stringResource(R.string.logs_export_lan_csv), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    OutlinedButton(
+                        onClick = { viewModel.shareHomelabJsonSnapshot(context) },
+                        modifier = Modifier.weight(1f)
+                    ) { Text(stringResource(R.string.logs_homelab_share_json), maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                }
             }
+        }
+
+        // Feature #64: Before / After Network Optimization Baseline Snapshots
+        item {
+            BaselineSnapshotsCard(viewModel = viewModel)
+        }
+
+        // Feature #66: Strictly Opt-In Homelab / Home Assistant Webhook Pusher
+        item {
+            HomelabWebhookCard(viewModel = viewModel)
         }
 
         // Recorded Drive-Test Sessions

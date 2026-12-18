@@ -146,4 +146,17 @@ interface WiCellDao {
 
     @Query("DELETE FROM watched_hosts WHERE host = :host")
     suspend fun deleteWatchedHost(host: String)
+
+    // Network Baseline Snapshots (Before/After Optimization Diff Tracker — #64)
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertSnapshot(snapshot: NetworkSnapshotEntity): Long
+
+    @Query("SELECT * FROM network_snapshots ORDER BY timestampMs DESC LIMIT :limit")
+    fun observeSnapshots(limit: Int = 50): Flow<List<NetworkSnapshotEntity>>
+
+    @Query("SELECT * FROM network_snapshots ORDER BY timestampMs DESC")
+    suspend fun getAllSnapshots(): List<NetworkSnapshotEntity>
+
+    @Query("DELETE FROM network_snapshots WHERE id = :id")
+    suspend fun deleteSnapshot(id: Long)
 }

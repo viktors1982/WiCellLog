@@ -554,4 +554,213 @@
         <item quantity="one">Alert: %1$d new unknown LAN device detected!</item>
         <item quantity="other">Alert: %1$d new unknown LAN devices detected!</item>
     </plurals>
+
+    <!-- WiCellLog v3.0 Ultra Boost (#45–#66) -->
+    <!-- Full-Stack Auto Network Optimizer (#65) -->
+    <string name="live_auto_opt_title">Auto Network Optimizer</string>
+    <string name="live_auto_opt_subtitle">1-tap full-stack audit: Wi-Fi, Sticky-Client, Gateway, DNSSEC, STUN NAT &amp; Cell Congestion.</string>
+    <string name="live_auto_opt_run">Run Full-Stack Audit</string>
+    <string name="live_auto_opt_running">Running full-stack audit…</string>
+    <string name="live_auto_opt_wifi">Wi-Fi</string>
+    <string name="live_auto_opt_latency">Latency</string>
+    <string name="live_auto_opt_dns">DNS</string>
+    <string name="live_auto_opt_cell">Cellular</string>
+    <string name="opt_action_wifi_channel">Switch router to a cleaner channel to reduce interference.</string>
+    <string name="opt_action_wifi_5_6ghz">Band-steer to 5 GHz / 6 GHz for higher throughput and lower latency.</string>
+    <string name="opt_action_wifi_sticky">Sticky client detected — roam to the stronger same-SSID AP.</string>
+    <string name="opt_action_wifi_security">Disable WPS and upgrade Wi-Fi to WPA2/WPA3-SAE.</string>
+    <string name="opt_action_wifi_low_lat">Enable Android Wi-Fi Low-Latency Lock in Wi-Fi → Optimizer.</string>
+    <string name="opt_action_lan_lag">High local Wi-Fi-to-router latency — move closer or switch to 5/6 GHz.</string>
+    <string name="opt_action_wan_sqm">Bufferbloat detected — enable SQM / CAKE / fq_codel QoS on router.</string>
+    <string name="opt_action_dns_private">Enable Android Private DNS (DoT: one.one.one.one or dns.google).</string>
+    <string name="opt_action_dns_hijack">Possible DNS interception/hijack — switch to encrypted DoT/DoH immediately.</string>
+    <string name="opt_action_nat_strict">Strict/Symmetric NAT detected — enable UPnP or request public IP for P2P gaming.</string>
+    <string name="opt_action_cell_congestion">Serving cell tower is congested — try switching carrier/band or Wi-Fi offload.</string>
+    <string name="opt_action_cell_antenna">Weak cellular coverage — use Directional Antenna Alignment Studio to boost RSRP.</string>
+    <string name="opt_action_all_optimal">All audited Wi-Fi, latency, DNS, NAT, and cellular metrics look healthy!</string>
+
+    <!-- Wi-Fi Ultra Optimizer (#45–#49) -->
+    <string name="wifi_tab_optimizer">Optimizer</string>
+    <string name="wifi_qbss_chip">Load %1$d%% (%2$d STA)</string>
+    <string name="wifi_rtt_chip">802.11mc RTT</string>
+    <string name="wifi_opt_advisor_title">Wi-Fi Tuning &amp; 6 GHz PSC Advisor</string>
+    <string name="wifi_opt_advisor_subtitle">Actionable router channel, width, DFS, 6 GHz PSC, QBSS &amp; fast-roaming recommendations.</string>
+    <string name="wifi_opt_score_label">Optimization</string>
+    <string name="wifi_opt_best_ch">Best Ch</string>
+    <string name="wifi_opt_psc_label">6 GHz PSC</string>
+    <string name="wifi_opt_psc_ok">PSC OK</string>
+    <string name="wifi_opt_psc_warn">Non-PSC</string>
+    <string name="wifi_opt_no_issues">Current Wi-Fi configuration looks well optimized.</string>
+
+    <string name="wifi_adv_24_40mhz">2.4 GHz using %1$s wide channel — switch to 20 MHz to stop adjacent overlap.</string>
+    <string name="wifi_adv_24_nonstd">2.4 GHz Ch %1$s overlaps neighbors — switch to non-overlapping Ch %2$s (1/6/11).</string>
+    <string name="wifi_adv_6_nonpsc">6 GHz Ch %1$s is non-PSC (slow client scan) — move to PSC Ch %2$s.</string>
+    <string name="wifi_adv_5_dfs">5 GHz DFS Ch %1$s shares radar band — clean non-DFS Ch %2$s is available.</string>
+    <string name="wifi_adv_mesh_kvr">Multi-AP Mesh (%1$s nodes) missing 802.11k/v — enable fast-roaming on APs.</string>
+    <string name="wifi_adv_pmf">Enable PMF (802.11w) to protect against deauthentication attacks.</string>
+    <string name="wifi_adv_wps">Disable WPS on router to prevent PIN brute-force exposure.</string>
+    <string name="wifi_adv_qbss">AP airtime load is high (%1$s, %2$s clients) — offload or switch band.</string>
+    <string name="wifi_adv_sticky">Sticky client: sibling AP on Ch %1$s is %2$s stronger.</string>
+    <string name="wifi_adv_band_steer">Connected on 2.4 GHz while %1$s same-SSID radio is available (%2$s).</string>
+    <string name="wifi_adv_weak_sec">Weak Wi-Fi encryption (%1$s) — upgrade router to WPA2/WPA3-SAE.</string>
+    <string name="wifi_adv_adj_int">Detected %1$s adjacent-channel overlapping APs causing destructive interference.</string>
+    <string name="wifi_adv_ch_change">Ch %1$s is crowded — move router to cleaner Ch %2$s.</string>
+
+    <string name="wifi_sticky_title">Sticky-Client, Band-Steering &amp; CCI/ACI</string>
+    <string name="wifi_sticky_subtitle">Separates co-channel sharing (CCI) from destructive adjacent overlap (ACI) &amp; finds better sibling APs.</string>
+    <string name="wifi_sticky_cci">Co-Ch (CCI)</string>
+    <string name="wifi_sticky_aci">Adj-Ch (ACI)</string>
+    <string name="wifi_sticky_qbss">QBSS Load</string>
+    <string name="wifi_sticky_status_disconnected">Not connected to Wi-Fi</string>
+    <string name="wifi_sticky_status_optimal">Optimal AP selected — no sticky-client lag</string>
+    <string name="wifi_sticky_status_band_steer">Band-Steering available → %1$s Ch %2$d (%3$d dBm)</string>
+    <string name="wifi_sticky_status_detected">Sticky Client! Better AP: %1$s Ch %2$d (%3$d dBm, +%4$d dB)</string>
+    <string name="wifi_sticky_status_congested">AP airtime congested — roam to %1$s Ch %2$d</string>
+
+    <string name="wifi_lowlat_title">Wi-Fi Low-Latency Lock &amp; A/B Jitter Test</string>
+    <string name="wifi_lowlat_subtitle">Uses Android WIFI_MODE_FULL_LOW_LATENCY to disable WLAN sleep during gaming/VoIP.</string>
+    <string name="wifi_lowlat_enable">Enable Low-Latency Lock</string>
+    <string name="wifi_lowlat_active">Low-Latency Lock ACTIVE</string>
+    <string name="wifi_lowlat_bench">Run A/B Jitter Benchmark (OFF vs ON)</string>
+    <string name="wifi_lowlat_off">Lock OFF</string>
+    <string name="wifi_lowlat_on">Lock ON</string>
+    <string name="wifi_lowlat_delta">Delta</string>
+
+    <string name="wifi_rtt_title">802.11mc RTT Ranging &amp; Multi-Wall Planner</string>
+    <string name="wifi_rtt_subtitle">Hardware Time-of-Flight ranging (when supported) + ITU-R P.1238 multi-wall signal predictor.</string>
+    <string name="wifi_rtt_scan">Measure 802.11mc RTT Distance</string>
+    <string name="wifi_rtt_unsupported">This device does not expose Android 802.11mc Wi-Fi RTT hardware.</string>
+    <string name="wifi_rtt_none">No 802.11mc RTT responder APs detected nearby (use Multi-Wall predictor below).</string>
+    <string name="wifi_wall_dist_hint">Distance (m)</string>
+    <string name="wifi_wall_tx_hint">AP Tx (dBm)</string>
+    <string name="wifi_wall_drywall">Drywall</string>
+    <string name="wifi_wall_brick">Brick</string>
+    <string name="wifi_wall_concrete">Concrete</string>
+    <string name="wifi_wall_floors">Floors</string>
+    <string name="wifi_wall_total_loss">Path Loss</string>
+    <string name="wifi_wall_wall_loss">Wall/Floor</string>
+    <string name="wifi_wall_est_rx">Est. RSSI</string>
+
+    <!-- Tools Ultra Tabs: DNS Pro, Gaming & Web, IPv6/BDP (#50–#59) -->
+    <string name="tools_tab_dns_pro">DNS Pro</string>
+    <string name="tools_tab_gaming_web">Gaming &amp; Web</string>
+    <string name="tools_dns_inspect_title">Multi-Record DNS Inspector (dig)</string>
+    <string name="tools_dns_inspect_subtitle">Wire-level UDP/TCP query for A, AAAA, MX, TXT, NS, CNAME, SOA, SRV, CAA &amp; PTR with DNSSEC AD.</string>
+    <string name="tools_dns_resolver_hint">Resolver IP (e.g. 1.1.1.1)</string>
+    <string name="tools_dns_query_btn">Query Record</string>
+    <string name="tools_dns_no_records">No answer records returned (%1$s).</string>
+
+    <string name="tools_edns_title">Encrypted DNS Race (UDP vs DoT vs DoH)</string>
+    <string name="tools_edns_subtitle">Benchmarks plain UDP:53, RFC 7858 TLS:853 (DoT) &amp; RFC 8484 HTTPS:443 (DoH).</string>
+    <string name="tools_edns_run">Race UDP / DoT / DoH</string>
+    <string name="tools_edns_fastest_dot">Fastest Android Private DNS (DoT): %1$s (%2$d ms)</string>
+
+    <string name="tools_dnshijack_title">DNS Hijacking, DNSSEC &amp; Leak Auditor</string>
+    <string name="tools_dnshijack_subtitle">Tests NXDOMAIN hijacking, port-53 interception vs DoH, DNSSEC AD validation &amp; resolver identity.</string>
+    <string name="tools_dnshijack_run">Run DNS Integrity Audit</string>
+    <string name="dns_hijack_clean">Clean DNS — no hijacking or interception detected</string>
+    <string name="dns_hijack_nxdomain">ALERT: ISP NXDOMAIN hijacking detected!</string>
+    <string name="dns_hijack_port53">ALERT: Port-53 UDP DNS interception detected!</string>
+    <string name="dns_hijack_nodnssec">Warning: DNSSEC validation not confirmed</string>
+    <string name="dns_hijack_inconclusive">Inconclusive (offline or blocked)</string>
+
+    <string name="tools_email_audit_title">Domain &amp; Email Auth Auditor (SPF / DMARC / CAA)</string>
+    <string name="tools_email_audit_subtitle">Audits MX redundancy, SPF strictness, DMARC policy, CAA issuers &amp; DNSSEC.</string>
+    <string name="tools_email_audit_run">Audit Domain Security</string>
+
+    <string name="tools_stun_title">STUN RFC 5780 Gaming NAT Classifier</string>
+    <string name="tools_stun_subtitle">Probes 2 STUN servers on one UDP socket to detect Open, Cone, or Strict Symmetric NAT.</string>
+    <string name="tools_stun_run">Test Gaming NAT Type</string>
+    <string name="tools_stun_local_port">Local UDP :%1$d</string>
+
+    <string name="tools_burst_title">VoIP MOS (ITU-T G.107) &amp; 50-Pkt Burst Stress</string>
+    <string name="tools_burst_subtitle">Measures P50/P95/P99 latency spikes, burst packet-loss runs, R-Factor &amp; MOS (1.0–4.5).</string>
+    <string name="tools_burst_run">Run 50-Pkt Burst Test</string>
+    <string name="tools_burst_mos">VoIP MOS</string>
+    <string name="tools_burst_rfactor">R-Factor</string>
+    <string name="tools_burst_max_run">Max Loss Run</string>
+
+    <string name="tools_waterfall_title">HTTP / HTTPS Timing Waterfall &amp; TTFB</string>
+    <string name="tools_waterfall_subtitle">Breaks down DNS, TCP connect, TLS handshake, TTFB server wait, Transfer &amp; HTTP/3 Alt-Svc.</string>
+    <string name="tools_waterfall_url_hint">URL or Host (e.g. https://cloudflare.com/)</string>
+    <string name="tools_waterfall_run">Measure Timing Waterfall</string>
+
+    <string name="tools_ntp_title">NTP (RFC 5905) Clock Drift &amp; Stratum</string>
+    <string name="tools_ntp_subtitle">Measures device clock offset, Stratum &amp; RTT against NTPv4 UDP:123 servers.</string>
+    <string name="tools_ntp_hint">NTP Server (e.g. time.cloudflare.com)</string>
+    <string name="tools_ntp_run">Check Clock Drift</string>
+    <string name="tools_ntp_offset">Offset</string>
+    <string name="tools_ntp_stratum">Stratum</string>
+    <string name="tools_ntp_delay">Delay</string>
+    <string name="tools_ntp_drift_warn">Clock drift &gt;500 ms can break 2FA TOTP, TLS &amp; WireGuard!</string>
+
+    <string name="tools_bgp_title">BGP / ASN Prefix &amp; RPKI ROA Inspector</string>
+    <string name="tools_bgp_subtitle">Keyless RIPEstat lookup showing AS number, announced CIDR prefix, holder &amp; RPKI status.</string>
+    <string name="tools_bgp_hint">IPv4 / IPv6 (blank = Public IP / 1.1.1.1)</string>
+    <string name="tools_bgp_run">Lookup BGP &amp; RPKI</string>
+
+    <string name="tools_ipv6_title">IPv6 Dual-Stack CIDR, EUI-64 &amp; TCP BDP</string>
+    <string name="tools_ipv6_subtitle">Offline IPv6 prefix/scope calculator, MAC → EUI-64 generator &amp; TCP Window/BDP tuner.</string>
+    <string name="tools_ipv6_hint">IPv6 CIDR (e.g. 2001:db8:abcd::1/64)</string>
+    <string name="tools_ipv6_calc">Calculate IPv6</string>
+    <string name="tools_eui64_mac_hint">MAC Address (e.g. AA:BB:CC:DD:EE:FF)</string>
+    <string name="tools_eui64_btn">Generate EUI-64</string>
+    <string name="tools_bdp_bw_hint">Link Mbps</string>
+    <string name="tools_bdp_rtt_hint">RTT (ms)</string>
+    <string name="tools_bdp_calc">Calc TCP BDP &amp; Window</string>
+    <string name="tools_bdp_bdp">BDP</string>
+    <string name="tools_bdp_window">Rec. Window</string>
+    <string name="tools_bdp_cap64">64 KB Cap</string>
+
+    <!-- Cellular Ultra Tabs (#60–#63) -->
+    <string name="cell_tab_optimize">Optimize</string>
+    <string name="cell_congestion_title">Tower Congestion &amp; PRB Load Estimator</string>
+    <string name="cell_congestion_subtitle">Decouples antenna coverage (RSRP) from tower traffic load (RSRQ/SINR).</string>
+    <string name="cell_cong_load">Est. Load</string>
+    <string name="cell_cong_clear">Clear / Unloaded</string>
+    <string name="cell_cong_moderate">Moderate Load</string>
+    <string name="cell_cong_congested">Congested Tower</string>
+    <string name="cell_cong_interference">Interference-Limited</string>
+    <string name="cell_cong_coverage">Coverage-Limited</string>
+    <string name="cell_cong_unknown">Insufficient Metrics</string>
+    <string name="cell_ntn_satellite">SATELLITE NTN ACTIVE</string>
+    <string name="cell_ntn_terrestrial">Terrestrial Network</string>
+
+    <string name="cell_dualsim_title">Dual-SIM Side-by-Side Carrier Benchmark</string>
+    <string name="cell_dualsim_subtitle">Reads all active SIM slots simultaneously and recommends the fastest/cleanest data SIM.</string>
+    <string name="cell_dualsim_run">Compare Active SIMs</string>
+    <string name="cell_dualsim_recommended">Recommended: SIM %1$d (+%2$d pts)</string>
+
+    <string name="cell_stability_title">5G SA/NSA Stability &amp; Handoff Ping-Pong</string>
+    <string name="cell_stability_subtitle">Tracks A→B→A tower oscillations, 5G↔4G flap rate &amp; generation time-share.</string>
+    <string name="cell_stability_score">Stability</string>
+    <string name="cell_stability_pingpong">Ping-Pongs</string>
+    <string name="cell_stability_flaps">Flaps/hr</string>
+    <string name="cell_stability_mix">Mix: 5G SA %1$d%% • 5G NSA %2$d%% • 4G %3$d%% • 3G/2G %4$d%%</string>
+
+    <string name="cell_hata_title">COST-231 Hata Outdoor Propagation Model</string>
+    <string name="cell_hata_subtitle">Non-line-of-sight cellular path loss &amp; RSRP prediction for Urban, Suburban &amp; Rural FWA.</string>
+    <string name="cell_hata_urban">Urban</string>
+    <string name="cell_hata_suburban">Suburban</string>
+    <string name="cell_hata_rural">Rural</string>
+    <string name="cell_hata_hb_hint">Tower Height (m)</string>
+    <string name="cell_hata_hm_hint">UE Height (m)</string>
+
+    <!-- Logs Ultra: Before/After Snapshots & Homelab Webhook (#64, #66) -->
+    <string name="logs_export_lan_csv">LAN Inventory CSV</string>
+    <string name="logs_homelab_share_json">Homelab JSON</string>
+    <string name="logs_snapshot_title">Before / After Optimization Snapshots</string>
+    <string name="logs_snapshot_subtitle">Save baselines before &amp; after router/antenna tweaks to prove exact dB, ping &amp; Mbps gains.</string>
+    <string name="logs_snapshot_label_hint">Label (e.g. After Ch 149 + SQM)</string>
+    <string name="logs_snapshot_save">Save Current Snapshot</string>
+    <string name="logs_snapshot_before">Before</string>
+    <string name="logs_snapshot_after">After</string>
+    <string name="logs_snapshot_diff_title">Delta: %1$s → %2$s</string>
+    <string name="banner_snapshot_saved">Network baseline snapshot saved.</string>
+
+    <string name="logs_webhook_title">Homelab / Home Assistant Webhook</string>
+    <string name="logs_webhook_subtitle">Strictly opt-in: push live JSON telemetry snapshot to your local Home Assistant / Grafana / Node-RED webhook.</string>
+    <string name="logs_webhook_url_hint">Webhook URL (http://192.168.1.50:8123/api/webhook/…)</string>
+    <string name="logs_webhook_send">Push Snapshot</string>
+    <string name="logs_webhook_ok">Snapshot delivered (HTTP %1$d)</string>
 </resources>

@@ -13,6 +13,7 @@ import com.wicelllog.analyzer.network.LanScannerEngine
 import com.wicelllog.analyzer.network.NetworkDiagnosticsEngine
 import com.wicelllog.analyzer.network.ProNetworkDiagnosticsEngine
 import com.wicelllog.analyzer.network.RfGeigerAudioEngine
+import com.wicelllog.analyzer.network.UltraNetworkDiagnosticsEngine
 import com.wicelllog.analyzer.network.WifiAnalyzerEngine
 import org.osmdroid.config.Configuration
 import java.io.File
@@ -28,6 +29,7 @@ class AppContainer(app: Application) {
     val lanScanner: LanScannerEngine = LanScannerEngine(app)
     val diagnostics: NetworkDiagnosticsEngine = NetworkDiagnosticsEngine()
     val proDiagnostics: ProNetworkDiagnosticsEngine = ProNetworkDiagnosticsEngine(diagnostics)
+    val ultraDiagnostics: UltraNetworkDiagnosticsEngine = UltraNetworkDiagnosticsEngine(diagnostics)
     val geigerAudio: RfGeigerAudioEngine = RfGeigerAudioEngine()
 
     val repository: WiCellRepository = WiCellRepository(
@@ -42,6 +44,7 @@ class AppContainer(app: Application) {
         lanScanner = lanScanner,
         diagnostics = diagnostics,
         proDiagnostics = proDiagnostics,
+        ultraDiagnostics = ultraDiagnostics,
         geigerAudio = geigerAudio
     )
 }

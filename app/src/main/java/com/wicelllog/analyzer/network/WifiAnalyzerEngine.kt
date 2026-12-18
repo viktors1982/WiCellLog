@@ -10,10 +10,15 @@ import android.net.NetworkCapabilities
 import android.net.wifi.ScanResult
 import android.net.wifi.WifiInfo
 import android.net.wifi.WifiManager
+import android.net.wifi.rtt.RangingRequest
+import android.net.wifi.rtt.RangingResult
+import android.net.wifi.rtt.RangingResultCallback
+import android.net.wifi.rtt.WifiRttManager
 import android.os.Build
 import androidx.core.content.ContextCompat
 import com.wicelllog.analyzer.data.model.WifiBand
 import com.wicelllog.analyzer.data.model.WifiConnectionInfo
+import com.wicelllog.analyzer.data.model.WifiRttRangeResult
 import com.wicelllog.analyzer.data.model.WifiScanAp
 import com.wicelllog.analyzer.data.model.WifiStandard
 import com.wicelllog.analyzer.domain.OuiVendorLookup
@@ -21,8 +26,12 @@ import com.wicelllog.analyzer.domain.RfFrequencyDecoder
 import com.wicelllog.analyzer.domain.SubnetCidrCalculator
 import com.wicelllog.analyzer.domain.WifiIeDecoder
 import com.wicelllog.analyzer.domain.WifiSpectrumAnalyzer
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import java.net.Inet4Address
 import java.net.Inet6Address
+import java.util.concurrent.Executors
+import kotlin.coroutines.resume
 
 class WifiAnalyzerEngine(private val context: Context) {
 
@@ -30,6 +39,122 @@ class WifiAnalyzerEngine(private val context: Context) {
         context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
     private val connectivityManager: ConnectivityManager? =
         context.applicationContext.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+    private val rttExecutor = Executors.newSingleThreadExecutor()
+
+    private val lockSync = Any()
+    private var lowLatencyLock: WifiManager.WifiLock? = null
+
+    fun isLowLatencyApiSupported(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+
+    fun isLowLatencyLockActive(): Boolean = synchronized(lockSync) {
+        lowLatencyLock?.isHeld == true
+    }
+
+    /**
+     * Feature #47: Acquires or releases Android's hardware `WIFI_MODE_FULL_LOW_LATENCY` lock (API 29+,
+     * falling back to `WIFI_MODE_FULL_HIGH_PERF` on API 26–28) to minimize WLAN power-save jitter.
+     */
+    @Suppress("DEPRECATION")
+    fun setLowLatencyLockEnabled(enabled: Boolean): Boolean = synchronized(lockSync) {
+        val wm = wifiManager ?: return false
+        if (!enabled) {
+            runCatching {
+                if (lowLatencyLock?.isHeld == true) lowLatencyLock?.release()
+            }
+            lowLatencyLock = null
+            return false
+        }
+        if (lowLatencyLock?.isHeld == true) return true
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            WifiManager.WIFI_MODE_FULL_LOW_LATENCY
+        } else {
+            WifiManager.WIFI_MODE_FULL_HIGH_PERF
+        }
+        return runCatching {
+            val lock = wm.createWifiLock(mode, "WiCellLog:LowLatency").apply {
+                setReferenceCounted(false)
+                acquire()
+            }
+            lowLatencyLock = lock
+            lock.isHeld
+        }.getOrDefault(false)
+    }
+
+    fun isWifiRttSupported(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+            context.packageManager.hasSystemFeature(PackageManager.FEATURE_WIFI_RTT)
+
+    /**
+     * Feature #49: Runs Android 9+ IEEE 802.11mc Fine Time Measurement (Wi-Fi RTT) hardware ranging
+     * against up to 8 visible 802.11mc responder APs for sub-meter Time-of-Flight distance measurement.
+     */
+    @SuppressLint("MissingPermission")
+    @Suppress("DEPRECATION")
+    suspend fun measureWifiRttDistances(): List<WifiRttRangeResult> {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P || !isWifiRttSupported()) return emptyList()
+        if (!hasLocationPermission()) return emptyList()
+        val wm = wifiManager ?: return emptyList()
+        val rttMgr = context.applicationContext.getSystemService(Context.WIFI_RTT_RANGING_SERVICE) as? WifiRttManager
+            ?: return emptyList()
+        if (!rttMgr.isAvailable) return emptyList()
+
+        val scanResults = runCatching { wm.scanResults }.getOrDefault(emptyList())
+        val rttResponders = scanResults
+            .filter { it.is80211mcResponder }
+            .sortedByDescending { it.level }
+            .take(RangingRequest.getMaxPeers().coerceAtMost(8))
+        if (rttResponders.isEmpty()) return emptyList()
+
+        val ssidByMac = rttResponders.associate { sr ->
+            val ssid = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                sr.wifiSsid?.toString()?.removePrefix("\"")?.removeSuffix("\"") ?: sr.SSID.orEmpty()
+            } else {
+                @Suppress("DEPRECATION")
+                sr.SSID.orEmpty()
+            }
+            OuiVendorLookup.normalizeMac(sr.BSSID) to ssid
+        }
+
+        val request = runCatching {
+            RangingRequest.Builder().addAccessPoints(rttResponders).build()
+        }.getOrNull() ?: return emptyList()
+
+        return withTimeoutOrNull(4_000L) {
+            suspendCancellableCoroutine<List<WifiRttRangeResult>> { cont ->
+                try {
+                    rttMgr.startRanging(
+                        request,
+                        rttExecutor,
+                        object : RangingResultCallback() {
+                            override fun onRangingFailure(code: Int) {
+                                if (cont.isActive) cont.resume(emptyList())
+                            }
+
+                            override fun onRangingResults(results: MutableList<RangingResult>) {
+                                val mapped = results.mapNotNull { r ->
+                                    val mac = OuiVendorLookup.normalizeMac(r.macAddress?.toString())
+                                    if (mac.isBlank()) return@mapNotNull null
+                                    val ok = r.status == RangingResult.STATUS_SUCCESS
+                                    WifiRttRangeResult(
+                                        bssid = mac,
+                                        ssid = ssidByMac[mac].orEmpty(),
+                                        distanceMeters = if (ok) r.distanceMm / 1000.0 else 0.0,
+                                        stdDevMeters = if (ok) r.distanceStdDevMm / 1000.0 else 0.0,
+                                        rssiDbm = if (ok) r.rssi else -100,
+                                        success = ok,
+                                        error = if (ok) null else "RTT status ${r.status}"
+                                    )
+                                }.sortedBy { if (it.success) it.distanceMeters else Double.MAX_VALUE }
+                                if (cont.isActive) cont.resume(mapped)
+                            }
+                        }
+                    )
+                } catch (_: Throwable) {
+                    if (cont.isActive) cont.resume(emptyList())
+                }
+            }
+        }.orEmpty()
+    }
 
     // Tracks foreground scan timestamps to display Android's 4 scans / 2 min quota transparently
     private val scanTimestamps = ArrayDeque<Long>()
@@ -239,7 +364,11 @@ class WifiAnalyzerEngine(private val context: Context) {
                 supportsPmf = ieFlags.supportsPmf,
                 isDfsChannel = ieFlags.isDfsChannel,
                 isWifi7Mlo = isMlo,
-                mloLinkCount = mloLinks
+                mloLinkCount = mloLinks,
+                qbssStationCount = ieFlags.qbssLoad?.stationCount,
+                qbssChannelUtilizationPct = ieFlags.qbssLoad?.channelUtilizationPct,
+                qbssAdmissionCapacity = ieFlags.qbssLoad?.availableAdmissionCapacity,
+                is80211mcRttResponder = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P && sr.is80211mcResponder
             )
         }.sortedByDescending { it.rssiDbm }
             .distinctBy { "${it.bssid.uppercase()}_${it.frequencyMhz}" }

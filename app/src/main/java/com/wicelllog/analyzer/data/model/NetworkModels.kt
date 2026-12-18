@@ -117,7 +117,11 @@ data class WifiScanAp(
     val supportsPmf: Boolean = false,
     val isDfsChannel: Boolean = false,
     val isWifi7Mlo: Boolean = false,
-    val mloLinkCount: Int = 0
+    val mloLinkCount: Int = 0,
+    val qbssStationCount: Int? = null,
+    val qbssChannelUtilizationPct: Int? = null,
+    val qbssAdmissionCapacity: Int? = null,
+    val is80211mcRttResponder: Boolean = false
 )
 
 data class ChannelScore(
@@ -207,6 +211,7 @@ data class CellTowerSnapshot(
     val isRegistered: Boolean = false,
     val qualityScore: Int = 0,
     val grade: SignalGrade = SignalGrade.D,
+    val isNonTerrestrialNetwork: Boolean = false,
     val timestampMs: Long = System.currentTimeMillis()
 ) {
     val towerKey: String

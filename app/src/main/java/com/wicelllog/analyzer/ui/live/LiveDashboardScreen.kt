@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoFixHigh
 import androidx.compose.material.icons.filled.CellTower
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.PlayArrow
@@ -47,11 +48,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.wicelllog.analyzer.R
+import com.wicelllog.analyzer.data.model.RecommendationPriority
 import com.wicelllog.analyzer.domain.RfEngineeringCalculator
 import com.wicelllog.analyzer.ui.MainViewModel
 import com.wicelllog.analyzer.ui.localizedActivityKind
 import com.wicelllog.analyzer.ui.localizedBottleneckVerdict
 import com.wicelllog.analyzer.ui.localizedCellSource
+import com.wicelllog.analyzer.ui.localizedFullStackAction
 import com.wicelllog.analyzer.ui.components.DualSignalWaveformChart
 import com.wicelllog.analyzer.ui.components.GradeBadge
 import com.wicelllog.analyzer.ui.components.MetricPill
@@ -86,6 +89,8 @@ fun LiveDashboardScreen(
     val events by viewModel.recentEvents.collectAsStateWithLifecycle()
     val pingStats by viewModel.pingStats.collectAsStateWithLifecycle()
     val bufferbloat by viewModel.bufferbloatResult.collectAsStateWithLifecycle()
+    val fullAudit by viewModel.fullStackAudit.collectAsStateWithLifecycle()
+    val isRunningFullAudit by viewModel.isRunningFullAudit.collectAsStateWithLifecycle()
 
     val latestTp = throughput.lastOrNull()
     val activityScores = remember(wifi, cell, pingStats, bufferbloat) {
@@ -188,6 +193,54 @@ fun LiveDashboardScreen(
 
                 OutlinedButton(onClick = { viewModel.shareDiagnosticReport(context) }) {
                     Icon(Icons.Default.Share, contentDescription = stringResource(R.string.live_share_report), modifier = Modifier.size(18.dp))
+                }
+            }
+        }
+
+        // Feature #65: 1-Tap Full-Stack Auto Network Optimizer Audit Wizard
+        item {
+            SectionCard(
+                title = stringResource(R.string.live_auto_opt_title),
+                subtitle = stringResource(R.string.live_auto_opt_subtitle),
+                trailing = {
+                    fullAudit?.let { GradeBadge(it.grade) }
+                        ?: Icon(Icons.Default.AutoFixHigh, contentDescription = null, tint = SignalExcellent)
+                }
+            ) {
+                Button(
+                    onClick = { viewModel.runFullStackAutoAudit() },
+                    enabled = !isRunningFullAudit,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        if (isRunningFullAudit) stringResource(R.string.live_auto_opt_running)
+                        else stringResource(R.string.live_auto_opt_run)
+                    )
+                }
+                fullAudit?.let { rep ->
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        MetricPill(stringResource(R.string.live_auto_opt_wifi), "${rep.wifiScore}", if (rep.wifiScore >= 75) SignalExcellent else SignalFair, Modifier.weight(1f))
+                        MetricPill(stringResource(R.string.live_auto_opt_latency), "${rep.latencyScore}", if (rep.latencyScore >= 75) SignalExcellent else SignalFair, Modifier.weight(1f))
+                        MetricPill(stringResource(R.string.live_auto_opt_dns), "${rep.dnsScore}", if (rep.dnsScore >= 75) SignalExcellent else SignalFair, Modifier.weight(1f))
+                        MetricPill(stringResource(R.string.live_auto_opt_cell), "${rep.cellScore}", if (rep.cellScore >= 75) SignalExcellent else SignalFair, Modifier.weight(1f))
+                    }
+                    Spacer(Modifier.height(8.dp))
+                    rep.actions.take(5).forEach { act ->
+                        val col = when (act.priority) {
+                            RecommendationPriority.CRITICAL -> SignalCritical
+                            RecommendationPriority.HIGH -> SignalFair
+                            RecommendationPriority.MEDIUM -> WifiCyan
+                            RecommendationPriority.TIP -> SignalExcellent
+                        }
+                        val badge = if (act.metricBadge.isNotBlank()) " (${act.metricBadge})" else ""
+                        Text(
+                            text = "• ${localizedFullStackAction(act.code)}$badge",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = col,
+                            modifier = Modifier.padding(vertical = 2.dp)
+                        )
+                    }
                 }
             }
         }

@@ -16,9 +16,10 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RfEventEntity::class,
         WolTargetEntity::class,
         KnownLanDeviceEntity::class,
-        WatchedHostEntity::class
+        WatchedHostEntity::class,
+        NetworkSnapshotEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class WiCellDatabase : RoomDatabase() {
@@ -31,9 +32,20 @@ abstract class WiCellDatabase : RoomDatabase() {
             """CREATE TABLE IF NOT EXISTS `watched_hosts` (`host` TEXT NOT NULL, `label` TEXT NOT NULL, `port` INTEGER NOT NULL, `lastUp` INTEGER, `lastRttMs` REAL, `lastCheckedMs` INTEGER NOT NULL, `totalChecks` INTEGER NOT NULL, `upChecks` INTEGER NOT NULL, `consecutiveFailures` INTEGER NOT NULL, PRIMARY KEY(`host`))"""
         )
 
+        internal val MIGRATION_2_3_STATEMENTS = listOf(
+            """CREATE TABLE IF NOT EXISTS `network_snapshots` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `label` TEXT NOT NULL, `timestampMs` INTEGER NOT NULL, `wifiSsid` TEXT NOT NULL, `wifiBand` TEXT NOT NULL, `wifiChannel` INTEGER NOT NULL, `wifiRssiDbm` INTEGER, `wifiLinkMbps` INTEGER, `cellGen` TEXT NOT NULL, `cellBand` TEXT NOT NULL, `cellRsrpDbm` INTEGER, `cellSinrDb` INTEGER, `pingAvgMs` REAL, `pingJitterMs` REAL, `pingLossPct` REAL, `downloadMbps` REAL, `uploadMbps` REAL, `bufferbloatGrade` TEXT NOT NULL, `overallScore` INTEGER NOT NULL)""",
+            """CREATE INDEX IF NOT EXISTS `index_network_snapshots_timestampMs` ON `network_snapshots` (`timestampMs`)"""
+        )
+
         val MIGRATION_1_2: Migration = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 MIGRATION_1_2_STATEMENTS.forEach { db.execSQL(it) }
+            }
+        }
+
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                MIGRATION_2_3_STATEMENTS.forEach { db.execSQL(it) }
             }
         }
 
@@ -47,7 +59,7 @@ abstract class WiCellDatabase : RoomDatabase() {
                     WiCellDatabase::class.java,
                     "wicelllog.db"
                 )
-                    .addMigrations(MIGRATION_1_2)
+                    .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
                     .build()
                     .also { instance = it }
             }

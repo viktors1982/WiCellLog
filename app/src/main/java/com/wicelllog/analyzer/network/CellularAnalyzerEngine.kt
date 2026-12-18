@@ -27,8 +27,11 @@ import androidx.core.content.ContextCompat
 import com.wicelllog.analyzer.data.model.CellGeneration
 import com.wicelllog.analyzer.data.model.CellTowerSnapshot
 import com.wicelllog.analyzer.data.model.NeighborCellSnapshot
+import com.wicelllog.analyzer.data.model.SimSlotTelemetry
 import com.wicelllog.analyzer.domain.CellTowerTriangulator
+import com.wicelllog.analyzer.domain.RfEngineeringCalculator
 import com.wicelllog.analyzer.domain.RfFrequencyDecoder
+import com.wicelllog.analyzer.domain.UltraRfAndCalcEngine
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
@@ -192,6 +195,7 @@ class CellularAnalyzerEngine(private val context: Context) {
 
         val operatorName = runCatching { tm.networkOperatorName }.getOrNull().orEmpty()
         val isNsaOverride = isSlotNsaOverride(displayOverridesBySubId, subId, Build.VERSION.SDK_INT)
+        val isNtnActive = detectNonTerrestrialNetwork(tm)
 
         val parsed = cellInfoList.mapNotNull { info -> parseCellInfo(info, slotIndex, operatorName) }
 
@@ -202,6 +206,7 @@ class CellularAnalyzerEngine(private val context: Context) {
             expectedMnc = resolvedSlot.expectedMnc
         )
         val serving = applyNsaOverrideToServingCell(rawServing, isNsaOverride)
+            ?.let { if (isNtnActive) it.copy(isNonTerrestrialNetwork = true) else it }
         val servingSig = serving?.primarySignalDbm
 
         val neighbors = parsed
@@ -232,6 +237,42 @@ class CellularAnalyzerEngine(private val context: Context) {
             activeSlotIndex = slotIndex,
             is5gNsaAnchor = isNsaOverride && serving?.generation == CellGeneration.NR_5G_NSA
         )
+    }
+
+    /**
+     * Feature #63: Reads all active SIM slots simultaneously for side-by-side Dual-SIM comparison.
+     */
+    suspend fun readAllSimSlots(): List<SimSlotTelemetry> {
+        val count = getActiveSimSlotCount().coerceIn(1, 2)
+        return (0 until count).map { slot ->
+            val readout = readCellular(slot)
+            val serving = readout.servingCell
+            val peakMbps = if (serving != null) {
+                RfEngineeringCalculator.estimateCellularThroughput(serving, readout.neighbors, mimoLayers = 2).estimatedPeakMbps
+            } else {
+                0.0
+            }
+            val congestion = UltraRfAndCalcEngine.estimateCellCongestion(serving, readout.neighbors)
+            SimSlotTelemetry(
+                slotIndex = slot,
+                servingCell = serving,
+                estimatedPeakMbps = peakMbps,
+                congestion = congestion
+            )
+        }
+    }
+
+    /**
+     * Feature #62: Checks Android 15+ (API 35) `ServiceState.isUsingNonTerrestrialNetwork()`
+     * safely to detect Satellite / Direct-to-Cell (NTN) modem sessions.
+     */
+    @SuppressLint("MissingPermission")
+    private fun detectNonTerrestrialNetwork(tm: TelephonyManager): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return false
+        if (!hasPermissions()) return false
+        return runCatching {
+            tm.serviceState?.isUsingNonTerrestrialNetwork == true
+        }.getOrDefault(false)
     }
 
     @SuppressLint("MissingPermission")

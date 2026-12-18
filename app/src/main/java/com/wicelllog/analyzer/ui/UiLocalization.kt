@@ -9,12 +9,19 @@ import com.wicelllog.analyzer.R
 import com.wicelllog.analyzer.data.model.ActivityKind
 import com.wicelllog.analyzer.data.model.BottleneckResult
 import com.wicelllog.analyzer.data.model.BottleneckStatus
+import com.wicelllog.analyzer.data.model.CellCongestionCategory
 import com.wicelllog.analyzer.data.model.CellLookupSource
+import com.wicelllog.analyzer.data.model.DnsHijackStatus
+import com.wicelllog.analyzer.data.model.FullStackActionCode
 import com.wicelllog.analyzer.data.model.NatVerdict
+import com.wicelllog.analyzer.data.model.OptimizationRecommendation
 import com.wicelllog.analyzer.data.model.RogueApFinding
 import com.wicelllog.analyzer.data.model.RogueApFindingType
 import com.wicelllog.analyzer.data.model.RouterFindingCode
 import com.wicelllog.analyzer.data.model.SpeedTestPhase
+import com.wicelllog.analyzer.data.model.StickyClientReport
+import com.wicelllog.analyzer.data.model.StickyClientStatus
+import com.wicelllog.analyzer.data.model.WifiAdvisorCode
 import com.wicelllog.analyzer.data.model.WifiSecurityLevel
 import java.util.Locale
 
@@ -171,4 +178,81 @@ fun localizedRouterFinding(code: RouterFindingCode): String = when (code) {
     RouterFindingCode.WINBOX_OPEN -> stringResource(R.string.router_find_winbox)
     RouterFindingCode.WEAK_WIFI_SECURITY -> stringResource(R.string.router_find_weak_wifi)
     RouterFindingCode.WPS_ENABLED -> stringResource(R.string.router_find_wps)
+}
+
+@Composable
+fun localizedWifiRecommendation(rec: OptimizationRecommendation): String = when (rec.code) {
+    WifiAdvisorCode.BAND_24_WIDE_40MHZ -> stringResource(R.string.wifi_adv_24_40mhz, rec.detailArg1)
+    WifiAdvisorCode.BAND_24_NON_STANDARD_CHANNEL -> stringResource(R.string.wifi_adv_24_nonstd, rec.detailArg1, rec.detailArg2)
+    WifiAdvisorCode.BAND_6_NON_PSC_CHANNEL -> stringResource(R.string.wifi_adv_6_nonpsc, rec.detailArg1, rec.detailArg2)
+    WifiAdvisorCode.BAND_5_DFS_ALTERNATIVE -> stringResource(R.string.wifi_adv_5_dfs, rec.detailArg1, rec.detailArg2)
+    WifiAdvisorCode.MESH_MISSING_FAST_ROAM -> stringResource(R.string.wifi_adv_mesh_kvr, rec.detailArg1)
+    WifiAdvisorCode.MISSING_PMF_80211W -> stringResource(R.string.wifi_adv_pmf)
+    WifiAdvisorCode.WPS_ENABLED -> stringResource(R.string.wifi_adv_wps)
+    WifiAdvisorCode.HIGH_QBSS_AIRTIME_LOAD -> stringResource(R.string.wifi_adv_qbss, rec.detailArg1, rec.detailArg2)
+    WifiAdvisorCode.STICKY_CLIENT_ROAM -> stringResource(R.string.wifi_adv_sticky, rec.detailArg1, rec.detailArg2)
+    WifiAdvisorCode.BAND_STEER_TO_5_OR_6GHZ -> stringResource(R.string.wifi_adv_band_steer, rec.detailArg1, rec.detailArg2)
+    WifiAdvisorCode.WEAK_ENCRYPTION -> stringResource(R.string.wifi_adv_weak_sec, rec.detailArg1)
+    WifiAdvisorCode.HIGH_ADJACENT_INTERFERENCE -> stringResource(R.string.wifi_adv_adj_int, rec.detailArg1)
+    WifiAdvisorCode.CHANNEL_CHANGE_RECOMMENDED -> stringResource(R.string.wifi_adv_ch_change, rec.detailArg1, rec.detailArg2)
+}
+
+@Composable
+fun localizedStickyClientStatus(rep: StickyClientReport): String = when (rep.status) {
+    StickyClientStatus.NOT_CONNECTED -> stringResource(R.string.wifi_sticky_status_disconnected)
+    StickyClientStatus.OPTIMAL -> stringResource(R.string.wifi_sticky_status_optimal)
+    StickyClientStatus.BAND_STEERING_AVAILABLE -> stringResource(
+        R.string.wifi_sticky_status_band_steer,
+        rep.betterCandidateBand?.label.orEmpty(),
+        rep.betterCandidateChannel ?: 0,
+        rep.betterCandidateRssiDbm ?: 0
+    )
+    StickyClientStatus.STICKY_CLIENT_DETECTED -> stringResource(
+        R.string.wifi_sticky_status_detected,
+        rep.betterCandidateBand?.label.orEmpty(),
+        rep.betterCandidateChannel ?: 0,
+        rep.betterCandidateRssiDbm ?: 0,
+        rep.gainDb
+    )
+    StickyClientStatus.CONGESTED_AP_ROAM_RECOMMENDED -> stringResource(
+        R.string.wifi_sticky_status_congested,
+        rep.betterCandidateBand?.label.orEmpty(),
+        rep.betterCandidateChannel ?: 0
+    )
+}
+
+@Composable
+fun localizedDnsHijackStatus(status: DnsHijackStatus): String = when (status) {
+    DnsHijackStatus.CLEAN -> stringResource(R.string.dns_hijack_clean)
+    DnsHijackStatus.NXDOMAIN_HIJACKED -> stringResource(R.string.dns_hijack_nxdomain)
+    DnsHijackStatus.PORT53_INTERCEPTED -> stringResource(R.string.dns_hijack_port53)
+    DnsHijackStatus.DNSSEC_NOT_VALIDATED -> stringResource(R.string.dns_hijack_nodnssec)
+    DnsHijackStatus.INCONCLUSIVE -> stringResource(R.string.dns_hijack_inconclusive)
+}
+
+@Composable
+fun localizedCellCongestionCategory(cat: CellCongestionCategory): String = when (cat) {
+    CellCongestionCategory.CLEAR_UNLOADED -> stringResource(R.string.cell_cong_clear)
+    CellCongestionCategory.MODERATE_LOAD -> stringResource(R.string.cell_cong_moderate)
+    CellCongestionCategory.CONGESTED_TOWER -> stringResource(R.string.cell_cong_congested)
+    CellCongestionCategory.INTERFERENCE_LIMITED -> stringResource(R.string.cell_cong_interference)
+    CellCongestionCategory.COVERAGE_LIMITED -> stringResource(R.string.cell_cong_coverage)
+    CellCongestionCategory.UNKNOWN -> stringResource(R.string.cell_cong_unknown)
+}
+
+@Composable
+fun localizedFullStackAction(code: FullStackActionCode): String = when (code) {
+    FullStackActionCode.WIFI_CHANGE_CHANNEL -> stringResource(R.string.opt_action_wifi_channel)
+    FullStackActionCode.WIFI_SWITCH_TO_5_OR_6GHZ -> stringResource(R.string.opt_action_wifi_5_6ghz)
+    FullStackActionCode.WIFI_ROAM_STICKY_CLIENT -> stringResource(R.string.opt_action_wifi_sticky)
+    FullStackActionCode.WIFI_DISABLE_WPS_OR_WEAK_SEC -> stringResource(R.string.opt_action_wifi_security)
+    FullStackActionCode.WIFI_ENABLE_LOW_LATENCY -> stringResource(R.string.opt_action_wifi_low_lat)
+    FullStackActionCode.LAN_HIGH_LOCAL_LAG -> stringResource(R.string.opt_action_lan_lag)
+    FullStackActionCode.WAN_BUFFERBLOAT_SQM -> stringResource(R.string.opt_action_wan_sqm)
+    FullStackActionCode.DNS_ENABLE_ENCRYPTED_PRIVATE_DNS -> stringResource(R.string.opt_action_dns_private)
+    FullStackActionCode.DNS_HIJACK_OR_DNSSEC_WARN -> stringResource(R.string.opt_action_dns_hijack)
+    FullStackActionCode.NAT_STRICT_OR_CGNAT_WARN -> stringResource(R.string.opt_action_nat_strict)
+    FullStackActionCode.CELL_TOWER_CONGESTION -> stringResource(R.string.opt_action_cell_congestion)
+    FullStackActionCode.CELL_WEAK_SIGNAL_ANTENNA -> stringResource(R.string.opt_action_cell_antenna)
+    FullStackActionCode.ALL_SYSTEMS_OPTIMAL -> stringResource(R.string.opt_action_all_optimal)
 }

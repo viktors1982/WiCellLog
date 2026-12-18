@@ -10,18 +10,22 @@ import com.wicelllog.analyzer.R
 import com.wicelllog.analyzer.data.local.CellTowerEntity
 import com.wicelllog.analyzer.data.local.KnownLanDeviceEntity
 import com.wicelllog.analyzer.data.local.LogSessionEntity
+import com.wicelllog.analyzer.data.local.NetworkSnapshotEntity
 import com.wicelllog.analyzer.data.local.RfEventEntity
 import com.wicelllog.analyzer.data.local.RfSampleEntity
 import com.wicelllog.analyzer.data.local.WatchedHostEntity
 import com.wicelllog.analyzer.data.local.WiCellDao
 import com.wicelllog.analyzer.data.local.WolTargetEntity
+import com.wicelllog.analyzer.data.model.BufferbloatResult
 import com.wicelllog.analyzer.data.model.CellTowerLocation
 import com.wicelllog.analyzer.data.model.CellTowerSnapshot
 import com.wicelllog.analyzer.data.model.DeviceGeoPoint
 import com.wicelllog.analyzer.data.model.HeatmapPoint
 import com.wicelllog.analyzer.data.model.LanHost
 import com.wicelllog.analyzer.data.model.NeighborCellSnapshot
+import com.wicelllog.analyzer.data.model.PingStats
 import com.wicelllog.analyzer.data.model.SignalPoint
+import com.wicelllog.analyzer.data.model.SpeedTestPhase
 import com.wicelllog.analyzer.data.model.ThroughputPoint
 import com.wicelllog.analyzer.data.model.TowerBearing
 import com.wicelllog.analyzer.data.model.WifiApTimeSeries
@@ -31,6 +35,7 @@ import com.wicelllog.analyzer.data.model.WifiWalkPoint
 import com.wicelllog.analyzer.data.prefs.SettingsRepository
 import com.wicelllog.analyzer.domain.CellTowerTriangulator
 import com.wicelllog.analyzer.domain.RfDataExporter
+import com.wicelllog.analyzer.domain.UltraRfAndCalcEngine
 import com.wicelllog.analyzer.domain.WifiHeatmapInterpolator
 import com.wicelllog.analyzer.network.CellTowerLookupService
 import com.wicelllog.analyzer.network.CellularAnalyzerEngine
@@ -40,6 +45,7 @@ import com.wicelllog.analyzer.network.LanScannerEngine
 import com.wicelllog.analyzer.network.NetworkDiagnosticsEngine
 import com.wicelllog.analyzer.network.ProNetworkDiagnosticsEngine
 import com.wicelllog.analyzer.network.RfGeigerAudioEngine
+import com.wicelllog.analyzer.network.UltraNetworkDiagnosticsEngine
 import com.wicelllog.analyzer.network.WifiAnalyzerEngine
 import com.wicelllog.analyzer.util.AppLocaleManager
 import com.wicelllog.analyzer.widget.WiCellHomeWidgetProvider
@@ -72,6 +78,7 @@ class WiCellRepository(
     val lanScanner: LanScannerEngine,
     val diagnostics: NetworkDiagnosticsEngine,
     val proDiagnostics: ProNetworkDiagnosticsEngine,
+    val ultraDiagnostics: UltraNetworkDiagnosticsEngine,
     val geigerAudio: RfGeigerAudioEngine
 ) {
 
@@ -160,6 +167,17 @@ class WiCellRepository(
     val wolTargets: Flow<List<WolTargetEntity>> = dao.observeWolTargets()
     val knownLanDevices: Flow<List<KnownLanDeviceEntity>> = dao.observeKnownLanDevices()
     val watchedHosts: Flow<List<WatchedHostEntity>> = dao.observeWatchedHosts()
+    val networkSnapshots: Flow<List<NetworkSnapshotEntity>> = dao.observeSnapshots(50)
+    val recentSamplesFlow: Flow<List<RfSampleEntity>> = dao.observeRecentSamples(300)
+
+    private val _isWifiLowLatencyHeld = MutableStateFlow(false)
+    val isWifiLowLatencyHeld: StateFlow<Boolean> = _isWifiLowLatencyHeld.asStateFlow()
+
+    fun setWifiLowLatencyLock(enabled: Boolean): Boolean {
+        val held = wifiEngine.setLowLatencyLockEnabled(enabled)
+        _isWifiLowLatencyHeld.value = held
+        return held
+    }
 
     fun setSelectedSimSlot(slotIndex: Int) {
         val next = slotIndex.coerceAtLeast(0)
@@ -840,6 +858,78 @@ class WiCellRepository(
                 else -> RfDataExporter.exportCsv(samples, writer)
             }
         }
+        file
+    }
+
+    suspend fun saveBaselineSnapshot(
+        label: String,
+        pingStats: PingStats?,
+        bufferbloat: BufferbloatResult?,
+        overallScore: Int?
+    ): Long = withContext(Dispatchers.IO) {
+        val wifi = _wifiConnection.value
+        val cell = _servingCell.value
+        val validBloat = bufferbloat?.takeIf { it.phase == SpeedTestPhase.COMPLETED && it.error == null }
+        val stamp = SimpleDateFormat("MM-dd HH:mm", Locale.US).format(Date())
+        val computedScore = overallScore ?: when {
+            wifi.isConnected -> wifi.qualityScore
+            cell != null -> cell.qualityScore
+            else -> 0
+        }
+        dao.insertSnapshot(
+            NetworkSnapshotEntity(
+                label = label.trim().ifBlank { "Snapshot $stamp" },
+                timestampMs = System.currentTimeMillis(),
+                wifiSsid = if (wifi.isConnected) wifi.ssid else "",
+                wifiBand = if (wifi.isConnected) wifi.band.label else "",
+                wifiChannel = if (wifi.isConnected) wifi.channel else 0,
+                wifiRssiDbm = wifi.rssiDbm.takeIf { wifi.isConnected && it > -120 },
+                wifiLinkMbps = wifi.linkSpeedMbps.takeIf { wifi.isConnected && it > 0 },
+                cellGen = cell?.generation?.shortLabel.orEmpty(),
+                cellBand = cell?.bandInfo?.bandName.orEmpty(),
+                cellRsrpDbm = cell?.primarySignalDbm?.takeIf { it > -140 },
+                cellSinrDb = cell?.sinrDb,
+                pingAvgMs = pingStats?.avgMs,
+                pingJitterMs = pingStats?.jitterMs,
+                pingLossPct = pingStats?.lossPercent,
+                downloadMbps = validBloat?.downloadMbps,
+                uploadMbps = validBloat?.uploadMbps,
+                bufferbloatGrade = validBloat?.grade?.label.orEmpty(),
+                overallScore = computedScore
+            )
+        )
+    }
+
+    suspend fun deleteBaselineSnapshot(id: Long) = withContext(Dispatchers.IO) {
+        dao.deleteSnapshot(id)
+    }
+
+    suspend fun exportLanInventoryCsvFile(): File = withContext(Dispatchers.IO) {
+        val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val devices = dao.getAllKnownLanDevices()
+        val file = File(exportDir, "wicelllog_lan_inventory_$stamp.csv")
+        FileWriter(file).use { RfDataExporter.exportLanInventoryCsv(devices, it) }
+        file
+    }
+
+    suspend fun buildHomelabJsonSnapshot(): String = withContext(Dispatchers.IO) {
+        val lanCount = dao.getAllKnownLanDevices().size
+        val cell = _servingCell.value
+        val cong = UltraRfAndCalcEngine.estimateCellCongestion(cell, _neighborCells.value)
+        RfDataExporter.buildHomelabTelemetryJson(
+            wifi = _wifiConnection.value,
+            cell = cell,
+            congestion = cong,
+            lanDeviceCount = lanCount
+        )
+    }
+
+    suspend fun exportHomelabJsonFile(jsonPayload: String): File = withContext(Dispatchers.IO) {
+        val exportDir = File(context.cacheDir, "exports").apply { mkdirs() }
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val file = File(exportDir, "wicelllog_homelab_$stamp.json")
+        FileWriter(file).use { it.write(jsonPayload) }
         file
     }
 

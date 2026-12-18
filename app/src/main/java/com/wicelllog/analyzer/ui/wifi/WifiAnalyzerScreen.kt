@@ -83,6 +83,7 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
     val subTabs = listOf(
         stringResource(R.string.wifi_tab_spectrum),
         stringResource(R.string.wifi_tab_networks),
+        stringResource(R.string.wifi_tab_optimizer),
         stringResource(R.string.wifi_tab_time_graph),
         stringResource(R.string.wifi_tab_security),
         stringResource(R.string.wifi_tab_heatmap),
@@ -361,6 +362,10 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                                     if (ap.supportsPmf) TagChip("PMF")
                                     if (ap.isDfsChannel) TagChip("DFS")
                                     if (ap.isWifi7Mlo) TagChip(if (ap.mloLinkCount > 0) "MLO ${ap.mloLinkCount}L" else "MLO")
+                                    if (ap.qbssChannelUtilizationPct != null) {
+                                        TagChip(stringResource(R.string.wifi_qbss_chip, ap.qbssChannelUtilizationPct, ap.qbssStationCount ?: 0))
+                                    }
+                                    if (ap.is80211mcRttResponder) TagChip(stringResource(R.string.wifi_rtt_chip))
                                 }
                             }
                         }
@@ -369,10 +374,14 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
             }
 
             2 -> {
-                WifiTimeGraphTab(viewModel = viewModel)
+                WifiOptimizerTab(viewModel = viewModel)
             }
 
             3 -> {
+                WifiTimeGraphTab(viewModel = viewModel)
+            }
+
+            4 -> {
                 // SECURITY, 802.11k/v/r/PMF/DFS & ROGUE / EVIL-TWIN AP AUDITOR
                 val audit = remember(aps) { WifiSpectrumAnalyzer.auditSecurity(aps) }
                 val count11k = remember(aps) { aps.count { it.supports80211k } }
@@ -488,11 +497,11 @@ fun WifiAnalyzerScreen(viewModel: MainViewModel) {
                 }
             }
 
-            4 -> {
+            5 -> {
                 WifiHeatmapAndWalkTab(viewModel = viewModel)
             }
 
-            5 -> {
+            6 -> {
                 WifiQrTab(viewModel = viewModel)
             }
         }
